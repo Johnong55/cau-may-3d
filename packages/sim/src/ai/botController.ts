@@ -315,8 +315,11 @@ export class RuleBasedBotPolicy implements BotPolicy {
       vz = (dz / dist) * arriveScale;
     }
 
-    // Teammate separation
-    const sepR = config.botTuning.separationRadiusM;
+    // Teammate separation (wider spacing in 2v2/3v3 so teammates never clump)
+    const sepR =
+      teammates.length > 0
+        ? config.botTuning.separationRadiusM * 1.25
+        : config.botTuning.separationRadiusM;
     for (const mate of teammates) {
       const mx = player.pos.x - mate.pos.x;
       const mz = player.pos.z - mate.pos.z;
@@ -570,8 +573,16 @@ export class RuleBasedBotPolicy implements BotPolicy {
     const { origin: contactOrigin, maxReach: effectiveReach } = computeContactReach(player, config);
     const distToBall = distance(contactOrigin, state.ball.pos);
 
+    const humanMateClose = teammates.some(
+      (mate) =>
+        !mate.isBot &&
+        Math.hypot(mate.pos.x - state.ball.pos.x, mate.pos.z - state.ball.pos.z) <= 1.25 &&
+        state.ball.pos.y >= 0.65,
+    );
+
     const canHit =
       calledMine &&
+      !humanMateClose &&
       perceived.reactedToFlight &&
       player.hitCooldownTicks === 0 &&
       (!incomingPowerShot || player.actionState === 'dive') &&

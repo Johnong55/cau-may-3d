@@ -22,36 +22,99 @@ function baseRoleFormationPos(
   opponentBias: { readonly x: number; readonly z: number },
 ): Vec3 {
   const sideSign = team === 'A' ? 1 : -1;
-  const shiftX = clamp(ballX * 0.28, -1.0, 1.0) + opponentBias.x * (attacking ? 0.2 : 1.0);
+  const shiftX = clamp(ballX * 0.24, -0.85, 0.85) + opponentBias.x * (attacking ? 0.2 : 0.85);
 
   switch (role) {
     case 'tekong': {
-      const baseZ = sideSign * (attacking ? 4.35 : 4.65);
+      const baseZ = sideSign * (attacking ? 4.4 : 4.65);
       return vec3(
-        clamp(shiftX * 0.7, -config.court.halfWidth + 0.6, config.court.halfWidth - 0.6),
+        clamp(shiftX * 0.65, -config.court.halfWidth + 0.65, config.court.halfWidth - 0.65),
         0,
-        clamp(baseZ + opponentBias.z * 0.4, sideSign > 0 ? 2.6 : -6.2, sideSign > 0 ? 6.2 : -2.6),
+        clamp(baseZ + opponentBias.z * 0.35, sideSign > 0 ? 3.1 : -6.2, sideSign > 0 ? 6.2 : -3.1),
       );
     }
     case 'feeder': {
-      const baseX = sideSign * -1.35 + shiftX * 0.5;
-      const baseZ = sideSign * (attacking ? 1.85 : 2.35);
+      const baseX = sideSign * -1.55 + shiftX * 0.4;
+      const baseZ = sideSign * (attacking ? 1.85 : 2.25);
       return vec3(
-        clamp(baseX, -config.court.halfWidth + 0.5, config.court.halfWidth - 0.5),
+        clamp(
+          baseX,
+          -config.court.halfWidth + 0.5,
+          sideSign > 0 ? -0.35 : config.court.halfWidth - 0.5,
+        ),
         0,
         baseZ,
       );
     }
     case 'striker': {
-      const baseX = sideSign * 1.35 + shiftX * 0.5;
-      const baseZ = sideSign * (attacking ? 1.35 : 2.15);
+      const baseX = sideSign * 1.55 + shiftX * 0.4;
+      const baseZ = sideSign * (attacking ? 1.35 : 2.05);
       return vec3(
-        clamp(baseX, -config.court.halfWidth + 0.5, config.court.halfWidth - 0.5),
+        clamp(
+          baseX,
+          sideSign > 0 ? 0.35 : -config.court.halfWidth + 0.5,
+          config.court.halfWidth - 0.5,
+        ),
         0,
         baseZ,
       );
     }
   }
+}
+
+export function computeRoleZonePenalty(
+  role: PlayerRole,
+  team: TeamId,
+  interceptPos: Vec3,
+  touchCount: number,
+  isSameTeamTouching: boolean,
+): number {
+  const sideSign = team === 'A' ? 1 : -1;
+  const depthZ = interceptPos.z * sideSign;
+  const sideX = interceptPos.x * sideSign;
+
+  if (role === 'tekong') {
+    let score = 0;
+    if (depthZ >= 2.85) {
+      score -= 1.3;
+    } else if (depthZ < 2.25) {
+      score += 1.8;
+    }
+    return score;
+  }
+
+  if (role === 'feeder') {
+    let score = 0;
+    if (depthZ < 3.15 && sideX <= 0.35) {
+      score -= 1.1;
+    }
+    if (depthZ > 3.55) {
+      score += 2.3;
+    }
+    if (sideX > 0.9) {
+      score += 1.1;
+    }
+    if (isSameTeamTouching && touchCount === 1) {
+      score -= 0.6;
+    }
+    return score;
+  }
+
+  // striker
+  let score = 0;
+  if (depthZ < 3.15 && sideX >= -0.35) {
+    score -= 1.1;
+  }
+  if (depthZ > 3.55) {
+    score += 2.3;
+  }
+  if (sideX < -0.9) {
+    score += 1.1;
+  }
+  if (isSameTeamTouching && touchCount >= 2) {
+    score -= 0.7;
+  }
+  return score;
 }
 
 export function evaluateTeamCoordination(
@@ -72,6 +135,7 @@ export function evaluateTeamCoordination(
 
   let callerId: string | null = null;
   let bestCallerScore = Infinity;
+  const isSameTeamTouching = state.rally.touchingTeam === team;
 
   for (const p of teamPlayers) {
     const plan = computeInterceptPlan(p, prediction, config, anticipation);
@@ -83,25 +147,26 @@ export function evaluateTeamCoordination(
 
     let score = plan.arrivalTimeSec + (plan.reachable ? -10 : 0);
 
-    // Role priority hints: tekong handles deep/first receive, feeder handles touch 2, striker handles touch 3/net
-    if (state.rally.touchingTeam !== team) {
-      if (p.role === 'tekong' && plan.interceptPos.z * sideSign > 2.8) {
-        score -= 0.45;
+    if (teamPlayers.length > 1) {
+      score += computeRoleZonePenalty(
+        p.role,
+        team,
+        plan.interceptPos,
+        state.rally.touchCount,
+        isSameTeamTouching,
+      );
+
+      // Avoid consecutive touches in 2v2/3v3 so teammates link 3-touch passes cleanly
+      if (state.rally.lastTouchPlayerId === p.id && state.rally.touchCount >= 1) {
+        score += 1.5;
       }
-    } else if (state.rally.touchCount === 1) {
-      if (p.role === 'feeder') {
-        score -= 0.55;
-      }
-      // Avoid unnecessary consecutive touches in 2v2/3v3 when a teammate is close
-      if (teamPlayers.length > 1 && state.rally.lastTouchPlayerId === p.id) {
-        score += 1.25;
-      }
-    } else if (state.rally.touchCount >= 2) {
-      if (p.role === 'striker') {
-        score -= 0.6;
-      }
-      if (teamPlayers.length > 1 && state.rally.lastTouchPlayerId === p.id) {
-        score += 1.25;
+
+      // Let human teammates take balls inside or near their reach so bots don't steal their shots
+      if (!p.isBot && plan.reachable) {
+        const distToSpot = Math.hypot(p.pos.x - plan.interceptPos.x, p.pos.z - plan.interceptPos.z);
+        if (distToSpot <= 2.3) {
+          score -= 1.35;
+        }
       }
     }
 

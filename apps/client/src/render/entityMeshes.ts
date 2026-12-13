@@ -209,3 +209,104 @@ export function createAimReticle(): AimReticleVisual {
     },
   };
 }
+
+export interface LocalPlayerMarker {
+  readonly group: THREE.Group;
+  update(
+    dt: number,
+    x: number,
+    y: number,
+    z: number,
+    teamSign: 1 | -1,
+    visible: boolean,
+    showOverheadArrow: boolean,
+  ): void;
+}
+
+export function createLocalPlayerMarker(): LocalPlayerMarker {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const floorGroup = new THREE.Group();
+  floorGroup.position.y = 0.018;
+  group.add(floorGroup);
+
+  const innerRingGeo = new THREE.RingGeometry(0.46, 0.56, 36);
+  innerRingGeo.rotateX(-Math.PI / 2);
+  const innerRingMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  floorGroup.add(new THREE.Mesh(innerRingGeo, innerRingMat));
+
+  const outerRingGeo = new THREE.RingGeometry(0.6, 0.68, 36);
+  outerRingGeo.rotateX(-Math.PI / 2);
+  const outerRingMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+  });
+  const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+  floorGroup.add(outerRing);
+
+  const chevronGeo = new THREE.ConeGeometry(0.14, 0.22, 3);
+  chevronGeo.rotateX(-Math.PI / 2);
+  const chevronMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+  });
+  const chevron = new THREE.Mesh(chevronGeo, chevronMat);
+  chevron.position.set(0, 0.005, -0.78);
+  floorGroup.add(chevron);
+
+  const arrowGeo = new THREE.ConeGeometry(0.11, 0.22, 4);
+  arrowGeo.rotateX(Math.PI);
+  const arrowMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.95,
+  });
+  const overheadArrow = new THREE.Mesh(arrowGeo, arrowMat);
+  overheadArrow.position.y = 1.9;
+  group.add(overheadArrow);
+
+  let elapsed = 0;
+
+  return {
+    group,
+    update(
+      dt: number,
+      x: number,
+      y: number,
+      z: number,
+      teamSign: 1 | -1,
+      visible: boolean,
+      showOverheadArrow: boolean,
+    ): void {
+      group.visible = visible;
+      if (!visible) {
+        return;
+      }
+
+      elapsed += dt;
+      const pulse = 1 + Math.sin(elapsed * 4.5) * 0.06;
+      outerRing.scale.setScalar(pulse);
+      outerRingMat.opacity = 0.55 + Math.sin(elapsed * 4.5) * 0.2;
+
+      floorGroup.position.set(x, 0.018, z);
+      chevron.position.z = -0.78 * teamSign;
+      chevron.rotation.y = teamSign > 0 ? 0 : Math.PI;
+
+      overheadArrow.visible = showOverheadArrow;
+      if (showOverheadArrow) {
+        overheadArrow.position.set(x, y + 1.88 + Math.sin(elapsed * 5) * 0.06, z);
+        overheadArrow.rotation.y = elapsed * 2.2;
+      }
+    },
+  };
+}

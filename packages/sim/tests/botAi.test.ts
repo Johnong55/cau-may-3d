@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeInterceptPlan,
+  computeRoleZonePenalty,
   createGameConfig,
   createInitialSimState,
   DEFAULT_GAME_CONFIG,
@@ -133,6 +134,23 @@ describe('Bot AI Layer 3: Team Coordination', () => {
       expect(Math.hypot(coverA.x - coverB.x, coverA.z - coverB.z)).toBeGreaterThan(1.0);
       expect(Math.hypot(coverB.x - coverC.x, coverB.z - coverC.z)).toBeGreaterThan(1.0);
     }
+  });
+
+  it('enforces 3v3 role zones (tekong backcourt, feeder front-left, striker front-right)', () => {
+    // Deep backcourt favors tekong, penalizes feeder/striker
+    expect(computeRoleZonePenalty('tekong', 'A', vec3(0, 0.6, 4.6), 0, false)).toBeLessThan(0);
+    expect(computeRoleZonePenalty('feeder', 'A', vec3(0, 0.6, 4.6), 0, false)).toBeGreaterThan(1);
+    expect(computeRoleZonePenalty('striker', 'A', vec3(0, 0.6, 4.6), 0, false)).toBeGreaterThan(1);
+
+    // Front-left favors feeder (especially touch 2)
+    expect(computeRoleZonePenalty('feeder', 'A', vec3(-1.5, 1.4, 1.8), 1, true)).toBeLessThan(
+      computeRoleZonePenalty('striker', 'A', vec3(-1.5, 1.4, 1.8), 1, true),
+    );
+
+    // Front-right favors striker (especially touch 3)
+    expect(computeRoleZonePenalty('striker', 'A', vec3(1.5, 1.6, 1.4), 2, true)).toBeLessThan(
+      computeRoleZonePenalty('feeder', 'A', vec3(1.5, 1.6, 1.4), 2, true),
+    );
   });
 });
 

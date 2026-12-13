@@ -34,7 +34,7 @@ import {
   type LoadedCharacterVisual,
 } from './render/character/characterLoader.js';
 import { createCourtGroup } from './render/courtMesh.js';
-import { createAimReticle } from './render/entityMeshes.js';
+import { createAimReticle, createLocalPlayerMarker } from './render/entityMeshes.js';
 import { AdaptiveResolutionScaler, type GraphicsPreset } from './render/performanceManager.js';
 import { TEAM_A_PALETTE, TEAM_B_PALETTE } from './render/toonMaterials.js';
 import { InstancedVfxSystem } from './render/vfxSystem.js';
@@ -239,6 +239,9 @@ scene.add(vfx.mesh);
 
 const aimReticle = createAimReticle();
 scene.add(aimReticle.group);
+
+const localPlayerMarker = createLocalPlayerMarker();
+scene.add(localPlayerMarker.group);
 
 const sound = new SoundEngine();
 
@@ -1388,6 +1391,15 @@ function animate(nowMs: number): void {
     !inLanding && currState.phase !== 'MATCH_OVER',
     aim.isOwnHalf,
     isSuperReady,
+  );
+  localPlayerMarker.update(
+    realFrameDt,
+    tmpHumanPos.x,
+    tmpHumanPos.y,
+    tmpHumanPos.z,
+    localTeam === 'A' ? 1 : -1,
+    !inLanding && hasHuman && !isFpsMode,
+    !aim.charging,
   );
 
   const humanSpeedXZ = humanPlayer ? Math.hypot(humanPlayer.vel.x, humanPlayer.vel.z) : 0;
