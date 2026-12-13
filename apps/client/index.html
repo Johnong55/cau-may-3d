@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <title>Cầu Mây 3D</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="hud-overlay">
+        <div class="top-left-wrap hud-gameplay-hidden">
+          <button
+            id="menu-toggle-btn"
+            class="menu-toggle-btn"
+            type="button"
+            aria-expanded="false"
+            aria-label="Toggle Game Menu"
+          >
+            MENU
+          </button>
+
+          <div id="top-left-bar" class="top-left-bar">
+            <button id="home-btn" class="mute-btn" type="button" title="Back to Landing Page">
+              HOME
+            </button>
+            <button id="mute-btn" class="mute-btn" type="button" title="Toggle Audio (M)">
+              SFX ON
+            </button>
+            <button id="cam-btn" class="mute-btn" type="button" title="Toggle Camera POV (V)">
+              CAM: TPS
+            </button>
+            <button id="online-btn" class="mute-btn" type="button" title="Online Multiplayer">
+              ONLINE
+            </button>
+            <button id="restart-btn" class="mute-btn" type="button" title="Restart Match">
+              RESTART
+            </button>
+            <select id="mode-select" class="hud-select" aria-label="Match Mode">
+              <option value="1v1" selected>1v1</option>
+              <option value="2v2">2v2</option>
+              <option value="3v3">3v3</option>
+            </select>
+            <select id="diff-select" class="hud-select" aria-label="Bot Difficulty">
+              <option value="easy">Bot: Easy</option>
+              <option value="medium" selected>Bot: Medium</option>
+              <option value="hard">Bot: Hard</option>
+              <option value="pro">Bot: Pro</option>
+              <option value="adaptive">Bot: Adaptive</option>
+            </select>
+            <select id="gfx-select" class="hud-select" aria-label="Graphics Quality">
+              <option value="low">GFX: Low</option>
+              <option value="medium">GFX: Med</option>
+              <option value="high" selected>GFX: High</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="scoreboard" class="scoreboard hud-gameplay-hidden">
+          <div class="team-block team-a">
+            <span id="serve-dot-a" class="serve-dot active"></span>
+            <span id="team-name-a" class="team-name">YOU (A)</span>
+            <span id="sets-a" class="team-sets">0</span>
+            <span id="pts-a" class="team-pts">0</span>
+          </div>
+          <div class="score-mid">
+            <div id="set-label" class="set-label">SET 1</div>
+            <div id="touch-label" class="touch-label">TOUCH 0/3</div>
+          </div>
+          <div class="team-block team-b">
+            <span id="pts-b" class="team-pts">0</span>
+            <span id="sets-b" class="team-sets">0</span>
+            <span id="team-name-b" class="team-name">BOT (B)</span>
+            <span id="serve-dot-b" class="serve-dot"></span>
+          </div>
+        </div>
+
+        <div id="online-pill" class="online-pill hidden"></div>
+
+        <div id="banner" class="banner hud-gameplay-hidden">YOUR SERVE — CLICK TO TOSS</div>
+
+        <div id="charge-wrap" class="charge-wrap hidden">
+          <div id="charge-label" class="charge-label">HOLD — HIT GREEN ZONE</div>
+          <div class="charge-track">
+            <div id="charge-green-zone" class="charge-green-zone"></div>
+            <div id="charge-over-zone" class="charge-over-zone"></div>
+            <div id="charge-fill" class="charge-fill"></div>
+            <div id="charge-needle" class="charge-needle"></div>
+          </div>
+        </div>
+
+        <div id="mobile-controls" class="mobile-controls hidden">
+          <div id="touch-joystick" class="touch-joystick" aria-label="Move Joystick">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+
+          <div class="touch-actions">
+            <button id="btn-dive" class="touch-btn touch-btn-dive" type="button">DIVE</button>
+            <button id="btn-trap" class="touch-btn touch-btn-trap" type="button">TRAP</button>
+            <button id="btn-jump" class="touch-btn touch-btn-jump" type="button">JUMP</button>
+            <div id="btn-kick" class="kick-stick" role="button" aria-label="Kick & Aim Skill Stick">
+              <span class="kick-dir kick-up">▲</span>
+              <span class="kick-dir kick-down">SET</span>
+              <div id="kick-knob" class="kick-knob">KICK</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="rotate-overlay" class="rotate-overlay hidden">
+          <div class="rotate-card">
+            <div class="rotate-title">Rotate to Landscape</div>
+            <div class="rotate-desc">
+              Cầu Mây 3D plays best in horizontal landscape mode for dual-thumb controls.
+            </div>
+            <button id="rotate-dismiss-btn" class="rotate-btn" type="button">
+              Continue Anyway
+            </button>
+          </div>
+        </div>
+
+        <div class="controls-legend hud-gameplay-hidden">
+          WASD/Arrows: Move • Left-Click: Kick • Right-Click / Shift: Cushion Trap • Space: Jump /
+          Net Block • E: Dive Save • V: FPS/TPS POV • M: Mute • F3: Debug
+        </div>
+
+        <div id="fps-crosshair" class="fps-crosshair hidden" aria-hidden="true"></div>
+
+        <div id="landing-screen" class="landing-screen" role="main" aria-label="Cầu Mây 3D Home">
+          <div class="landing-topbar">
+            <div class="landing-live-badge">
+              <span class="landing-live-dot"></span>
+              <span>LIVE 3v3 ARENA</span>
+            </div>
+            <div class="landing-profile-bar">
+              <div class="landing-profile-chip">
+                <span id="landing-profile-name">Guest</span>
+                <span id="landing-profile-stats" class="landing-profile-stats">0W - 0L</span>
+              </div>
+              <button id="landing-login-btn" class="landing-auth-btn" type="button">
+                Sign In / Account
+              </button>
+            </div>
+          </div>
+
+          <div class="landing-hero">
+            <div class="landing-kicker">3D SEPAK TAKRAW ARCADE</div>
+            <h1 class="landing-title">CẦU MÂY 3D</h1>
+            <p class="landing-subtitle">
+              Real baseline whip serves, Sunback bicycle volleys, Green-Zone Power Kicks &amp;
+              online matches.
+            </p>
+
+            <div class="landing-pickers">
+              <div class="landing-picker-group" aria-label="Select Mode">
+                <button type="button" class="pill-btn" data-landing-mode="1v1">1v1</button>
+                <button type="button" class="pill-btn" data-landing-mode="2v2">2v2</button>
+                <button type="button" class="pill-btn active" data-landing-mode="3v3">3v3</button>
+              </div>
+              <div class="landing-picker-group" aria-label="Select Bot Difficulty">
+                <button type="button" class="pill-btn" data-landing-diff="easy">Easy</button>
+                <button type="button" class="pill-btn active" data-landing-diff="medium">
+                  Medium
+                </button>
+                <button type="button" class="pill-btn" data-landing-diff="hard">Hard</button>
+                <button type="button" class="pill-btn" data-landing-diff="pro">Pro</button>
+              </div>
+            </div>
+
+            <div class="landing-cta-row">
+              <button id="landing-play-btn" class="landing-btn-primary" type="button">
+                PLAY NOW
+              </button>
+              <button id="landing-guest-btn" class="landing-btn-guest" type="button">
+                PLAY AS GUEST
+              </button>
+              <button id="landing-online-btn" class="landing-btn-online" type="button">
+                ONLINE MATCH
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="auth-modal" class="online-modal hidden" role="dialog" aria-label="Player Account">
+          <div class="online-card">
+            <div class="online-header">
+              <span class="online-title">PLAYER ACCOUNT</span>
+              <button id="auth-close-btn" class="online-close-btn" type="button">✕</button>
+            </div>
+            <div class="auth-tabs">
+              <button id="auth-tab-login" class="auth-tab active" type="button">Sign In</button>
+              <button id="auth-tab-register" class="auth-tab" type="button">Create Account</button>
+            </div>
+            <div id="auth-error" class="online-status-text hidden"></div>
+            <label class="online-field">
+              <span>Username (3-18 letters/digits)</span>
+              <input id="auth-username" type="text" maxlength="18" placeholder="SepakPro99" />
+            </label>
+            <label class="online-field">
+              <span>Password (4+ chars)</span>
+              <input id="auth-password" type="password" placeholder="••••" />
+            </label>
+            <div class="online-actions-row">
+              <button id="auth-submit-btn" class="online-primary-btn" type="button">Sign In</button>
+              <button id="auth-guest-btn" class="online-secondary-btn" type="button">
+                Continue as Guest
+              </button>
+            </div>
+            <div id="auth-logged-row" class="online-room-info hidden">
+              <span id="auth-logged-name">Signed in</span>
+              <button id="auth-logout-btn" class="online-danger-btn" type="button">Sign Out</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="online-modal" class="online-modal hidden" role="dialog" aria-label="Online Lobby">
+          <div class="online-card">
+            <div class="online-header">
+              <span class="online-title">ONLINE MULTIPLAYER</span>
+              <button id="online-close-btn" class="online-close-btn" type="button">✕</button>
+            </div>
+            <div id="online-status-text" class="online-status-text">Offline (Playing vs Bots)</div>
+            <label class="online-field">
+              <span>Server URL</span>
+              <input id="online-ws-url" type="text" placeholder="ws://localhost:2567" />
+            </label>
+            <div class="online-actions-row">
+              <button id="online-quick-btn" class="online-primary-btn" type="button">
+                Quick Match
+              </button>
+              <button id="online-create-btn" class="online-secondary-btn" type="button">
+                Create Room
+              </button>
+            </div>
+            <div class="online-join-row">
+              <input
+                id="online-room-code"
+                type="text"
+                maxlength="8"
+                placeholder="ROOM CODE (e.g. A7K2P9)"
+              />
+              <button id="online-join-btn" class="online-secondary-btn" type="button">Join</button>
+            </div>
+            <div id="online-room-info" class="online-room-info hidden">
+              <span id="online-room-badge">ROOM: -</span>
+              <button id="online-copy-btn" class="online-small-btn" type="button">Copy Code</button>
+              <button id="online-leave-btn" class="online-danger-btn" type="button">
+                Leave Online
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <pre id="debug-overlay" class="debug-overlay hidden"></pre>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

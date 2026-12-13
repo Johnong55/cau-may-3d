@@ -1,0 +1,211 @@
+import * as THREE from 'three';
+import type { GameConfig, PlayerState, TeamId } from '@caumay/sim';
+
+function createRattanTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 4;
+    for (let i = -128; i < 256; i += 16) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 128, 128);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(i + 128, 0);
+      ctx.lineTo(i, 128);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export interface PlayerCapsuleVisual {
+  readonly root: THREE.Group;
+  readonly body: THREE.Mesh;
+  readonly shadow: THREE.Mesh;
+}
+
+export function createPlayerCapsule(team: TeamId, config: GameConfig): PlayerCapsuleVisual {
+  const root = new THREE.Group();
+
+  const radius = config.player.capsuleRadius;
+  const totalHeight = config.player.capsuleHeight;
+  const cylinderLen = Math.max(0.2, totalHeight - radius * 2);
+
+  const bodyColor = team === 'A' ? 0x06b6d4 : 0xf97316;
+  const visorColor = team === 'A' ? 0xfef08a : 0xf8fafc;
+
+  const bodyGeo = new THREE.CapsuleGeometry(radius, cylinderLen, 8, 14);
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: bodyColor,
+    roughness: 0.55,
+    metalness: 0.05,
+  });
+  const body = new THREE.Mesh(bodyGeo, bodyMat);
+  body.position.y = totalHeight * 0.5;
+  body.castShadow = true;
+  root.add(body);
+
+  // Direction visor so facing is clear in M1 placeholder capsules
+  const visorGeo = new THREE.BoxGeometry(radius * 1.15, 0.14, 0.14);
+  const visorMat = new THREE.MeshStandardMaterial({ color: visorColor, roughness: 0.3 });
+  const visor = new THREE.Mesh(visorGeo, visorMat);
+  visor.position.set(0, totalHeight * 0.78, radius * 0.85);
+  body.add(visor);
+
+  const shadowGeo = new THREE.CircleGeometry(radius * 1.15, 20);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x020617,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+  shadow.position.y = 0.008;
+  root.add(shadow);
+
+  return { root, body, shadow };
+}
+
+export function updatePlayerCapsule(
+  visual: PlayerCapsuleVisual,
+  prev: PlayerState,
+  curr: PlayerState,
+  alpha: number,
+  config: GameConfig,
+): void {
+  const x = prev.pos.x + (curr.pos.x - prev.pos.x) * alpha;
+  const y = prev.pos.y + (curr.pos.y - prev.pos.y) * alpha;
+  const z = prev.pos.z + (curr.pos.z - prev.pos.z) * alpha;
+
+  visual.root.position.set(x, 0, z);
+  visual.body.position.y = y + config.player.capsuleHeight * 0.5;
+  visual.body.rotation.y = curr.facingYaw;
+
+  if (curr.actionState === 'dive') {
+    visual.body.rotation.x = 0.65;
+  } else if (curr.actionState === 'spike_bicycle' || curr.actionState === 'spike_roll') {
+    visual.body.rotation.x = -0.45;
+  } else {
+    visual.body.rotation.x = 0;
+  }
+
+  const shadowScale = Math.max(0.45, 1 - y * 0.22);
+  visual.shadow.scale.setScalar(shadowScale);
+}
+
+export interface BallVisual {
+  readonly mesh: THREE.Mesh;
+  readonly shadow: THREE.Mesh;
+  readonly landingRing: THREE.Mesh;
+}
+
+export function createBallVisual(config: GameConfig): BallVisual {
+  const r = config.physics.ballRadius;
+  const geo = new THREE.SphereGeometry(r, 20, 16);
+  const mat = new THREE.MeshStandardMaterial({
+    map: createRattanTexture(),
+    roughness: 0.5,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+
+  const shadowGeo = new THREE.CircleGeometry(r * 1.4, 18);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    color: 0x020617,
+    transparent: true,
+    opacity: 0.32,
+    depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+  shadow.position.y = 0.01;
+
+  const ringGeo = new THREE.RingGeometry(0.14, 0.2, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xfacc15,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+  });
+  const landingRing = new THREE.Mesh(ringGeo, ringMat);
+  landingRing.position.y = 0.014;
+  landingRing.visible = false;
+
+  return { mesh, shadow, landingRing };
+}
+
+export interface AimReticleVisual {
+  readonly group: THREE.Group;
+  update(
+    x: number,
+    z: number,
+    charge: number,
+    active: boolean,
+    isOwnHalf?: boolean,
+    isSuperReady?: boolean,
+  ): void;
+}
+
+export function createAimReticle(): AimReticleVisual {
+  const group = new THREE.Group();
+  const outerGeo = new THREE.RingGeometry(0.24, 0.3, 28);
+  outerGeo.rotateX(-Math.PI / 2);
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const outer = new THREE.Mesh(outerGeo, outerMat);
+
+  const innerGeo = new THREE.CircleGeometry(0.08, 16);
+  innerGeo.rotateX(-Math.PI / 2);
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  const inner = new THREE.Mesh(innerGeo, innerMat);
+
+  group.add(outer);
+  group.add(inner);
+  group.position.y = 0.02;
+
+  return {
+    group,
+    update(
+      x: number,
+      z: number,
+      charge: number,
+      active: boolean,
+      isOwnHalf = false,
+      isSuperReady = false,
+    ): void {
+      group.visible = active;
+      group.position.x = x;
+      group.position.z = z;
+      const scale = isSuperReady && !isOwnHalf ? 1.55 : 1 + charge * 0.45;
+      outer.scale.setScalar(scale);
+      if (isOwnHalf) {
+        outerMat.color.setHex(0x22c55e);
+      } else if (isSuperReady) {
+        outerMat.color.setHex(0xff3b30);
+      } else {
+        outerMat.color.setHex(charge > 0.65 ? 0xfacc15 : 0x38bdf8);
+      }
+    },
+  };
+}

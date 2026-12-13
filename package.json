@@ -1,0 +1,38 @@
+{
+  "name": "cau-may-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@caumay/client",
+    "dev:server": "npm run dev --workspace=@caumay/server",
+    "build:sim": "npm run build --workspace=@caumay/sim",
+    "build:client": "npm run build --workspace=@caumay/client",
+    "build:server": "npm run build --workspace=@caumay/server",
+    "build": "npm run build:sim && npm run build:client && npm run build:server",
+    "typecheck": "npm run typecheck --workspace=@caumay/sim && npm run typecheck --workspace=@caumay/client && npm run typecheck --workspace=@caumay/server",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "benchmark:bots": "tsx packages/sim/scripts/benchmark.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "@playwright/test": "^1.51.0",
+    "eslint": "^9.21.0",
+    "eslint-config-prettier": "^10.0.1",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.0",
+    "vitest": "^3.0.8"
+  }
+}
