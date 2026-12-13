@@ -337,8 +337,8 @@ body,
   position: absolute;
   left: max(18px, env(safe-area-inset-left));
   bottom: max(16px, env(safe-area-inset-bottom));
-  width: 116px;
-  height: 116px;
+  width: 126px;
+  height: 126px;
   border-radius: 50%;
   background: rgba(15, 23, 42, 0.44);
   border: 2px solid rgba(56, 189, 248, 0.58);
@@ -350,8 +350,8 @@ body,
 }
 
 .joystick-knob {
-  width: 50px;
-  height: 50px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7);
   border: 2px solid rgba(255, 255, 255, 0.82);
@@ -361,10 +361,10 @@ body,
 
 .touch-actions {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  width: 174px;
-  height: 152px;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: 232px;
+  height: 206px;
   pointer-events: none;
   z-index: 4;
 }
@@ -391,11 +391,11 @@ body,
 }
 
 .touch-btn-dive {
-  right: 16px;
-  bottom: 96px;
-  width: 46px;
-  height: 46px;
-  font-size: 10px;
+  right: 22px;
+  bottom: 124px;
+  width: 64px;
+  height: 64px;
+  font-size: 12px;
   background: rgba(249, 115, 22, 0.86);
 }
 
@@ -407,20 +407,20 @@ body,
 }
 
 .touch-btn-trap {
-  right: 98px;
+  right: 126px;
   bottom: 4px;
-  width: 46px;
-  height: 46px;
-  font-size: 10px;
+  width: 62px;
+  height: 62px;
+  font-size: 12px;
   background: rgba(20, 184, 166, 0.88);
 }
 
 .touch-btn-jump {
-  right: 90px;
-  bottom: 58px;
-  width: 50px;
-  height: 50px;
-  font-size: 11px;
+  right: 118px;
+  bottom: 78px;
+  width: 66px;
+  height: 66px;
+  font-size: 13px;
   background: rgba(16, 185, 129, 0.86);
 }
 
@@ -429,8 +429,8 @@ body,
   position: absolute;
   right: 2px;
   bottom: 2px;
-  width: 86px;
-  height: 86px;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
   background: radial-gradient(
     circle,
@@ -474,13 +474,13 @@ body,
 }
 
 .kick-knob {
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #38bdf8, #0369a1);
   border: 2px solid rgba(255, 255, 255, 0.88);
   color: #ffffff;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 900;
   letter-spacing: 0.04em;
   display: flex;
@@ -761,8 +761,8 @@ body,
   position: absolute;
   top: max(8px, env(safe-area-inset-top));
   right: max(10px, env(safe-area-inset-right));
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 9px;
   border: 1px solid rgba(56, 189, 248, 0.45);
   background: rgba(15, 23, 42, 0.82);
@@ -833,18 +833,6 @@ body,
     top: 34px;
     font-size: 10px;
     padding: 2px 9px;
-  }
-
-  .touch-joystick {
-    left: max(10px, env(safe-area-inset-left));
-    bottom: max(10px, env(safe-area-inset-bottom));
-    width: 96px;
-    height: 96px;
-  }
-
-  .joystick-knob {
-    width: 44px;
-    height: 44px;
   }
 
   .charge-track {

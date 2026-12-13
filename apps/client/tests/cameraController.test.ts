@@ -116,4 +116,21 @@ describe('BroadcastCameraController', () => {
     controller.update(0.016, new THREE.Vector3(0, 1.5, -2.5), 9, new THREE.Vector3(0.4, 0, 4.2));
     expect(camera.position.z).toBeGreaterThan(10);
   });
+
+  it('keeps both court baselines in vertical frame on wide landscape phones', () => {
+    const camera = new THREE.PerspectiveCamera(50, 2.2, 0.1, 100);
+    const controller = new BroadcastCameraController(camera);
+
+    // Simulate player serving/standing near their baseline while ball is on their half
+    controller.update(0.5, new THREE.Vector3(0, 0.5, 4.5), 4, new THREE.Vector3(0, 0, 5.5));
+    camera.updateMatrixWorld();
+
+    const nearBaseline = new THREE.Vector3(0, 0, 6.7).project(camera);
+    const farBaseline = new THREE.Vector3(0, 0, -6.7).project(camera);
+
+    expect(nearBaseline.y).toBeGreaterThanOrEqual(-0.95);
+    expect(nearBaseline.y).toBeLessThanOrEqual(0.95);
+    expect(farBaseline.y).toBeGreaterThanOrEqual(-0.95);
+    expect(farBaseline.y).toBeLessThanOrEqual(0.95);
+  });
 });

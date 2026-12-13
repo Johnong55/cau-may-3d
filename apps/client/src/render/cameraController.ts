@@ -106,13 +106,13 @@ export function computeFpsCameraPose(input: FpsCameraInput): FpsCameraPose {
 }
 
 export class BroadcastCameraController {
-  private readonly currentPos = new THREE.Vector3(0, 7.55, 12.45);
-  private readonly targetPos = new THREE.Vector3(0, 7.55, 12.45);
-  private readonly currentLook = new THREE.Vector3(0, 0.78, 0.08);
-  private readonly targetLook = new THREE.Vector3(0, 0.78, 0.08);
+  private readonly currentPos = new THREE.Vector3(0, 8.2, 12.6);
+  private readonly targetPos = new THREE.Vector3(0, 8.2, 12.6);
+  private readonly currentLook = new THREE.Vector3(0, 0.45, 1.05);
+  private readonly targetLook = new THREE.Vector3(0, 0.45, 1.05);
 
-  private currentFov = 46.5;
-  private targetFov = 46.5;
+  private currentFov = 50.0;
+  private targetFov = 50.0;
   private currentRoll = 0;
   private trauma = 0;
   private shakeSeed = 0;
@@ -310,21 +310,20 @@ export class BroadcastCameraController {
     const focusX = humanPos ? ballPos.x * 0.65 + humanPos.x * 0.35 : ballPos.x;
     const clampedX = Math.max(-2.6, Math.min(2.6, focusX * 0.32));
 
-    // On wide/short mobile landscape viewports, bring broadcast camera closer so court fills vertical space
-    const wideFactor = Math.max(0, Math.min(1, (this.camera.aspect - 1.75) / 0.85));
-    const baseY = 7.55 - wideFactor * 1.15;
-    const baseZ = 12.45 - wideFactor * 1.75;
-    const baseFov = 46.5 - wideFactor * 2.0;
+    // Keep consistent wide vertical FOV & elevated camera so full baseline + player stay in frame on 21:9 phones
+    const baseY = 8.2;
+    const baseZ = 12.6;
+    const baseFov = 50.0;
 
     this.targetPos.set(
-      clampedX * 0.85,
-      baseY + Math.max(0, (ballPos.y - 2.0) * 0.25),
-      teamSign * (baseZ + Math.max(-0.5, ballPos.z * teamSign * 0.08)),
+      clampedX * 0.82,
+      baseY + Math.max(0, (ballPos.y - 2.2) * 0.22),
+      teamSign * (baseZ + Math.max(-0.3, ballPos.z * teamSign * 0.1)),
     );
     this.targetLook.set(
-      clampedX * 0.62,
-      0.78 + Math.max(0, (ballPos.y - 1.5) * 0.14),
-      teamSign * 0.08 + ballPos.z * 0.08,
+      clampedX * 0.6,
+      0.45 + Math.max(0, (ballPos.y - 1.8) * 0.12),
+      teamSign * 1.05 + ballPos.z * 0.08,
     );
 
     const speedZoom = Math.min(3.2, Math.max(0, (ballSpeed - 9) * 0.22));
