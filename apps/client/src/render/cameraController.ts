@@ -310,11 +310,11 @@ export class BroadcastCameraController {
     const focusX = humanPos ? ballPos.x * 0.65 + humanPos.x * 0.35 : ballPos.x;
     const clampedX = Math.max(-2.6, Math.min(2.6, focusX * 0.32));
 
-    // Widen & pull back slightly on wide/short mobile landscape screens so full court stays visible
-    const wideFactor = Math.max(0, Math.min(1, (this.camera.aspect - 1.75) / 0.55));
-    const baseY = 7.55 + wideFactor * 0.65;
-    const baseZ = 12.45 + wideFactor * 1.15;
-    const baseFov = 46.5 + wideFactor * 5.0;
+    // On wide/short mobile landscape viewports, bring broadcast camera closer so court fills vertical space
+    const wideFactor = Math.max(0, Math.min(1, (this.camera.aspect - 1.75) / 0.85));
+    const baseY = 7.55 - wideFactor * 1.15;
+    const baseZ = 12.45 - wideFactor * 1.75;
+    const baseFov = 46.5 - wideFactor * 2.0;
 
     this.targetPos.set(
       clampedX * 0.85,

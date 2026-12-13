@@ -42,6 +42,9 @@
             <button id="online-btn" class="mute-btn" type="button" title="Online Multiplayer">
               ONLINE
             </button>
+            <button id="fs-btn" class="mute-btn" type="button" title="Toggle Fullscreen">
+              ⛶ FULL
+            </button>
             <button id="restart-btn" class="mute-btn" type="button" title="Restart Match">
               RESTART
             </button>
@@ -85,6 +88,15 @@
         </div>
 
         <div id="online-pill" class="online-pill hidden"></div>
+
+        <button
+          id="mobile-fs-btn"
+          class="mobile-fs-btn hud-gameplay-hidden"
+          type="button"
+          title="Fullscreen"
+        >
+          ⛶
+        </button>
 
         <div id="banner" class="banner hud-gameplay-hidden">YOUR SERVE — CLICK TO TOSS</div>
 
@@ -141,6 +153,9 @@
               <span>LIVE 3v3 ARENA</span>
             </div>
             <div class="landing-profile-bar">
+              <button id="landing-install-btn" class="landing-install-btn hidden" type="button">
+                📲 INSTALL APP
+              </button>
               <div class="landing-profile-chip">
                 <span id="landing-profile-name">Guest</span>
                 <span id="landing-profile-stats" class="landing-profile-stats">0W - 0L</span>

@@ -83,8 +83,11 @@ const elMuteBtn = document.getElementById('mute-btn');
 const elCamBtn = document.getElementById('cam-btn');
 const elFpsCrosshair = document.getElementById('fps-crosshair');
 const elRestartBtn = document.getElementById('restart-btn');
+const elFsBtn = document.getElementById('fs-btn');
+const elMobileFsBtn = document.getElementById('mobile-fs-btn');
 const elHomeBtn = document.getElementById('home-btn');
 const elLandingScreen = document.getElementById('landing-screen');
+const elLandingInstallBtn = document.getElementById('landing-install-btn');
 const elLandingProfileName = document.getElementById('landing-profile-name');
 const elLandingProfileStats = document.getElementById('landing-profile-stats');
 const elLandingLoginBtn = document.getElementById('landing-login-btn');
@@ -107,6 +110,7 @@ const elGameplayHudEls = [
   document.querySelector('.top-left-wrap'),
   document.getElementById('scoreboard'),
   document.getElementById('banner'),
+  document.getElementById('mobile-fs-btn'),
   document.querySelector('.controls-legend'),
   document.getElementById('mobile-controls'),
 ];
@@ -343,7 +347,59 @@ function setGameplayHudVisible(visible: boolean): void {
   elLandingScreen?.classList.toggle('hidden', visible);
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  readonly userChoice: Promise<{ readonly outcome: 'accepted' | 'dismissed' }>;
+}
+
+let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+window.addEventListener('beforeinstallprompt', (ev) => {
+  ev.preventDefault();
+  deferredInstallPrompt = ev as BeforeInstallPromptEvent;
+  elLandingInstallBtn?.classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  elLandingInstallBtn?.classList.add('hidden');
+});
+
+elLandingInstallBtn?.addEventListener('click', () => {
+  if (!deferredInstallPrompt) return;
+  void deferredInstallPrompt.prompt();
+  void deferredInstallPrompt.userChoice.then(() => {
+    deferredInstallPrompt = null;
+    elLandingInstallBtn.classList.add('hidden');
+  });
+});
+
+function requestImmersiveFullscreen(): void {
+  const docEl = document.documentElement;
+  if (!document.fullscreenElement && typeof docEl.requestFullscreen === 'function') {
+    void docEl
+      .requestFullscreen()
+      .then(() => {
+        const ori = screen.orientation as { lock?: (mode: string) => Promise<void> } | undefined;
+        return ori?.lock?.('landscape');
+      })
+      .catch(() => {
+        // Ignore fullscreen/orientation lock errors on unsupported browsers
+      });
+  }
+}
+
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen?.().catch(() => undefined);
+  } else {
+    requestImmersiveFullscreen();
+  }
+}
+
 function enterGame(opts: { asGuest?: boolean; openOnline?: boolean } = {}): void {
+  if (isTouchLikely || touchInput.isActive()) {
+    requestImmersiveFullscreen();
+  }
   if (opts.asGuest) {
     profileStore.playAsGuest();
     syncProfileUi();
@@ -439,6 +495,15 @@ elRestartBtn?.addEventListener('click', () => {
 elHomeBtn?.addEventListener('click', () => {
   returnToLanding();
   closeCompactMenu();
+});
+
+elFsBtn?.addEventListener('click', () => {
+  toggleFullscreen();
+  closeCompactMenu();
+});
+
+elMobileFsBtn?.addEventListener('click', () => {
+  toggleFullscreen();
 });
 
 let authMode: 'login' | 'register' = 'login';
