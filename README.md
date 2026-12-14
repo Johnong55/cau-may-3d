@@ -8,10 +8,11 @@ Cross-platform 3D arcade **sepak takraw** browser game built with TypeScript, Th
 - `apps/client` (`@caumay/client`): Vite + Three.js renderer, input handling (PC + mobile landscape), spatial audio, PWA, and UI overlays.
 - `apps/server` (`@caumay/server`): Authoritative Node.js + WebSocket (`ws`) server running `@caumay/sim` for online rooms & matchmaking.
 - `docs/architecture.md`: Detailed system architecture, coordinate system, AI layers, and netcode ADR.
+- `docs/CHANGELOG.md`: Development journal / changelog of gameplay, camera, and bugfix updates.
 
 ## Controls (Target Design)
 
-- **PC**: `WASD` / Arrow keys to move, Mouse cursor to aim, `Left Click` (hold for oscillating **Green-Zone** Power Kick) / release to kick, `Right Click` / `Shift` for Cushion Trap, `Space` to jump / net block, `E` to dive/save (required to defend Power Kicks), `V` to toggle FPS/TPS camera, `M` to mute audio, `F3` for debug overlay.
+- **PC**: `WASD` / Arrow keys to move, Mouse cursor to aim, `Left Click` (hold for oscillating **Green-Zone** Power Kick) / release to kick, `Right Click` / `Shift` for Cushion Trap, `Space` to jump / net block, `E` to dive/save (required to defend Power Kicks), `V` to toggle High/Action camera POV, `Scroll Wheel` to zoom in Action POV, `M` to mute audio, `F3` for debug overlay.
 - **Mobile (Landscape)**: Left virtual joystick, right Kick-Aim Skill Stick (`SET` down, hold for Green-Zone Power Kick), `TRAP` / `JUMP` / `DIVE` buttons (`44px+`).
 
 ## Getting Started

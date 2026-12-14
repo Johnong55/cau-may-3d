@@ -33,6 +33,7 @@ export class KeyboardMouseInput {
     private readonly onToggleDebug: () => void,
     private readonly onToggleMute?: () => void,
     private readonly onToggleCamera?: () => void,
+    private readonly onZoomCamera?: (delta: number) => void,
   ) {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
@@ -40,6 +41,7 @@ export class KeyboardMouseInput {
     canvas.addEventListener('pointermove', this.handlePointerMove);
     canvas.addEventListener('pointerdown', this.handlePointerDown);
     canvas.addEventListener('contextmenu', this.handleContextMenu);
+    canvas.addEventListener('wheel', this.handleWheel, { passive: false });
     window.addEventListener('pointerup', this.handlePointerUp);
   }
 
@@ -55,6 +57,7 @@ export class KeyboardMouseInput {
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
+    this.canvas.removeEventListener('wheel', this.handleWheel);
     window.removeEventListener('pointerup', this.handlePointerUp);
   }
 
@@ -134,6 +137,15 @@ export class KeyboardMouseInput {
 
   private readonly handleContextMenu = (ev: MouseEvent): void => {
     ev.preventDefault();
+  };
+
+  private readonly handleWheel = (ev: WheelEvent): void => {
+    if (!this.onZoomCamera || ev.deltaY === 0) {
+      return;
+    }
+    ev.preventDefault();
+    const step = clamp(ev.deltaY * 0.0009, -0.18, 0.18);
+    this.onZoomCamera(step);
   };
 
   private readonly handlePointerDown = (ev: PointerEvent): void => {

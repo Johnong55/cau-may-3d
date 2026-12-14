@@ -2,8 +2,20 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BroadcastCameraController, computeFpsCameraPose } from '../src/render/cameraController.js';
 
-describe('computeFpsCameraPose', () => {
-  it('places standing eye near 1.56m and rises on jumps', () => {
+function projectWithPose(
+  pose: ReturnType<typeof computeFpsCameraPose>,
+  aspect: number,
+  point: { x: number; y: number; z: number },
+): THREE.Vector3 {
+  const cam = new THREE.PerspectiveCamera(pose.fov, aspect, 0.08, 100);
+  cam.position.set(pose.pos.x, pose.pos.y, pose.pos.z);
+  cam.lookAt(pose.look.x, pose.look.y, pose.look.z);
+  cam.updateMatrixWorld();
+  return new THREE.Vector3(point.x, point.y, point.z).project(cam);
+}
+
+describe('computeFpsCameraPose (Just Volleyball Action Follow POV)', () => {
+  it('places camera behind and above standing player with full body and net visible', () => {
     const standing = computeFpsCameraPose({
       humanPos: { x: 0.2, y: 0, z: 4.0 },
       ballPos: { x: 0, y: 1.8, z: -2.0 },
@@ -15,9 +27,58 @@ describe('computeFpsCameraPose', () => {
       aimX: 0,
       slowMoActive: false,
       aspect: 16 / 9,
+      teamSign: 1,
     });
-    expect(standing.pos.y).toBeCloseTo(1.56, 2);
-    expect(standing.pos.z).toBeCloseTo(3.92, 2);
+
+    expect(standing.pos.z).toBeGreaterThan(7.4);
+    expect(standing.pos.y).toBeCloseTo(2.48, 2);
+    expect(standing.fov).toBeCloseTo(72, 0);
+    expect(standing.rollRad).toBe(0);
+
+    const feetNdc = projectWithPose(standing, 16 / 9, { x: 0.2, y: 0, z: 4.0 });
+    const headNdc = projectWithPose(standing, 16 / 9, { x: 0.2, y: 1.38, z: 4.0 });
+    const netTopNdc = projectWithPose(standing, 16 / 9, { x: 0, y: 1.52, z: 0 });
+
+    expect(feetNdc.y).toBeGreaterThanOrEqual(-0.86);
+    expect(headNdc.y).toBeLessThanOrEqual(0.9);
+    expect(netTopNdc.y).toBeLessThanOrEqual(0.9);
+    expect(feetNdc.y).toBeLessThan(headNdc.y);
+    expect(headNdc.y).toBeLessThan(netTopNdc.y);
+  });
+
+  it('mirrors cleanly for Team B facing +Z', () => {
+    const teamB = computeFpsCameraPose({
+      humanPos: { x: -0.2, y: 0, z: -4.0 },
+      ballPos: { x: 0, y: 1.8, z: 2.0 },
+      ballSpeed: 8,
+      actionState: 'idle',
+      speedXZ: 0,
+      stridePhase: 0,
+      landingDip: 0,
+      aimX: 0,
+      slowMoActive: false,
+      aspect: 16 / 9,
+      teamSign: -1,
+    });
+
+    expect(teamB.pos.z).toBeLessThan(-7.4);
+    expect(teamB.look.z).toBeGreaterThan(-2.0);
+    expect(teamB.rollRad).toBe(0);
+  });
+
+  it('rises smoothly during jumps and lowers slightly during dive saves with level horizon', () => {
+    const standing = computeFpsCameraPose({
+      humanPos: { x: 0.2, y: 0, z: 1.4 },
+      ballPos: { x: 0, y: 2.3, z: -1.0 },
+      ballSpeed: 10,
+      actionState: 'idle',
+      speedXZ: 0,
+      stridePhase: 0,
+      landingDip: 0,
+      aimX: 0,
+      slowMoActive: false,
+      aspect: 16 / 9,
+    });
 
     const jumping = computeFpsCameraPose({
       humanPos: { x: 0.2, y: 1.0, z: 1.4 },
@@ -31,10 +92,9 @@ describe('computeFpsCameraPose', () => {
       slowMoActive: false,
       aspect: 16 / 9,
     });
-    expect(jumping.pos.y).toBeGreaterThanOrEqual(2.5);
-  });
+    expect(jumping.pos.y).toBeGreaterThan(standing.pos.y + 0.5);
+    expect(jumping.rollRad).toBe(0);
 
-  it('lowers eye height during dive saves', () => {
     const diving = computeFpsCameraPose({
       humanPos: { x: -1.0, y: 0.05, z: 3.5 },
       ballPos: { x: -0.9, y: 0.5, z: 2.8 },
@@ -47,12 +107,12 @@ describe('computeFpsCameraPose', () => {
       slowMoActive: false,
       aspect: 16 / 9,
     });
-    expect(diving.pos.y).toBeLessThan(1.0);
-    expect(diving.fov).toBeGreaterThanOrEqual(64);
-    expect(diving.fov).toBeLessThanOrEqual(82);
+    expect(diving.pos.y).toBeLessThan(standing.pos.y);
+    expect(diving.pos.y).toBeGreaterThanOrEqual(1.72);
+    expect(diving.rollRad).toBe(0);
   });
 
-  it('keeps look target strictly ahead and visible even when ball is overhead or behind', () => {
+  it('keeps forward court framing and overhead balls visible when ball is above/slightly behind player', () => {
     const overhead = computeFpsCameraPose({
       humanPos: { x: 0, y: 0, z: 3.0 },
       ballPos: { x: 0.3, y: 4.5, z: 3.8 },
@@ -67,33 +127,70 @@ describe('computeFpsCameraPose', () => {
     });
     expect(Number.isFinite(overhead.pos.y)).toBe(true);
     expect(Number.isFinite(overhead.look.z)).toBe(true);
-    expect(overhead.look.z).toBeLessThan(overhead.pos.z - 1.5);
-    expect(overhead.look.y).toBeGreaterThan(2.5);
+    expect(overhead.look.z).toBeLessThan(1.0);
+
+    const feetNdc = projectWithPose(overhead, 16 / 9, { x: 0, y: 0, z: 3.0 });
+    const ballNdc = projectWithPose(overhead, 16 / 9, { x: 0.3, y: 4.5, z: 3.8 });
+    expect(feetNdc.y).toBeGreaterThanOrEqual(-0.95);
+    expect(feetNdc.y).toBeLessThanOrEqual(0.95);
+    expect(ballNdc.y).toBeGreaterThanOrEqual(-0.95);
+    expect(ballNdc.y).toBeLessThanOrEqual(0.95);
   });
 
-  it('bounds camera roll comfortably during acrobatic kicks and dives', () => {
-    const states = ['serve_kick', 'spike_bicycle', 'spike_roll', 'dive'] as const;
-    for (const actionState of states) {
-      const pose = computeFpsCameraPose({
-        humanPos: { x: 0, y: 0.8, z: 1.8 },
-        ballPos: { x: 0, y: 2.2, z: 0.2 },
-        ballSpeed: 15,
-        actionState,
-        speedXZ: 2.0,
-        stridePhase: 0.4,
-        landingDip: 0,
-        aimX: -0.8,
-        slowMoActive: true,
-        aspect: 16 / 9,
-      });
-      expect(Math.abs(pose.rollRad)).toBeGreaterThan(0.1);
-      expect(Math.abs(pose.rollRad)).toBeLessThanOrEqual(0.3);
-    }
+  it('adapts distance and height with zoom, keeps feet clear at close zoom, and clamps inside arena bounds', () => {
+    const close = computeFpsCameraPose({
+      humanPos: { x: 0, y: 0, z: 4.0 },
+      ballPos: { x: 0, y: 1.5, z: -2.0 },
+      ballSpeed: 8,
+      actionState: 'idle',
+      speedXZ: 0,
+      stridePhase: 0,
+      landingDip: 0,
+      aimX: 0,
+      slowMoActive: false,
+      aspect: 16 / 9,
+      zoom: 0.72,
+    });
+    const far = computeFpsCameraPose({
+      humanPos: { x: 0, y: 0, z: 4.0 },
+      ballPos: { x: 0, y: 1.5, z: -2.0 },
+      ballSpeed: 8,
+      actionState: 'idle',
+      speedXZ: 0,
+      stridePhase: 0,
+      landingDip: 0,
+      aimX: 0,
+      slowMoActive: false,
+      aspect: 16 / 9,
+      zoom: 1.45,
+    });
+
+    expect(close.pos.z).toBeLessThan(far.pos.z);
+    expect(close.pos.y).toBeLessThan(far.pos.y);
+
+    const closeFeetNdc = projectWithPose(close, 16 / 9, { x: 0, y: 0, z: 4.0 });
+    expect(closeFeetNdc.y).toBeGreaterThanOrEqual(-0.88);
+
+    const extremeTeamB = computeFpsCameraPose({
+      humanPos: { x: 0, y: 0, z: -6.7 },
+      ballPos: { x: 0, y: 1.5, z: 2.0 },
+      ballSpeed: 8,
+      actionState: 'idle',
+      speedXZ: 0,
+      stridePhase: 0,
+      landingDip: 0,
+      aimX: 0,
+      slowMoActive: false,
+      aspect: 16 / 9,
+      teamSign: -1,
+      zoom: 1.45,
+    });
+    expect(extremeTeamB.pos.z).toBeGreaterThanOrEqual(-12.4);
   });
 });
 
 describe('BroadcastCameraController', () => {
-  it('defaults to tps, toggles cleanly to fps, and snaps camera to eye level with wide FOV', () => {
+  it('defaults to tps, toggles cleanly to behind-player action POV with zoom, and returns to tps', () => {
     const camera = new THREE.PerspectiveCamera(46.5, 16 / 9, 0.1, 100);
     const controller = new BroadcastCameraController(camera);
 
@@ -101,20 +198,25 @@ describe('BroadcastCameraController', () => {
     expect(controller.toggleMode()).toBe('fps');
     expect(controller.getMode()).toBe('fps');
 
+    expect(controller.adjustFollowZoom(-1)).toBeCloseTo(0.72, 2);
+    expect(controller.adjustFollowZoom(2)).toBeCloseTo(1.45, 2);
+    controller.resetFollowZoom();
+    expect(controller.getFollowZoom()).toBe(1.0);
+
     controller.update(0.016, new THREE.Vector3(0, 1.5, -2.5), 9, new THREE.Vector3(0.4, 0, 4.2), {
       actionState: 'idle',
       speedXZ: 0,
       aimX: 0,
     });
 
-    expect(camera.position.x).toBeCloseTo(0.4, 2);
-    expect(camera.position.y).toBeCloseTo(1.56, 2);
-    expect(camera.position.z).toBeCloseTo(4.12, 2);
-    expect(camera.fov).toBeGreaterThanOrEqual(64);
+    expect(camera.position.z).toBeGreaterThan(7.5);
+    expect(camera.position.y).toBeCloseTo(2.48, 1);
+    expect(camera.fov).toBeGreaterThanOrEqual(66);
 
     expect(controller.toggleMode()).toBe('tps');
     controller.update(0.016, new THREE.Vector3(0, 1.5, -2.5), 9, new THREE.Vector3(0.4, 0, 4.2));
-    expect(camera.position.z).toBeGreaterThan(10);
+    expect(camera.position.y).toBeGreaterThan(8);
+    expect(camera.position.z).toBeGreaterThan(12);
   });
 
   it('keeps both court baselines in vertical frame on wide landscape phones', () => {

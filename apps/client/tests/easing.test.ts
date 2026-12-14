@@ -37,6 +37,20 @@ describe('Animation easing & squash library', () => {
     expect(Math.abs(val - 1.0)).toBeLessThan(0.01);
   });
 
+  it('stays bounded and converges under large low-FPS frame spikes (dt = 0.1s)', () => {
+    let val = 0.82;
+    let vel = 0;
+    for (let i = 0; i < 30; i++) {
+      const next = springStep(val, 1.0, vel, 280, 20, 0.1);
+      val = next.value;
+      vel = next.vel;
+      expect(Number.isFinite(val)).toBe(true);
+      expect(val).toBeGreaterThan(0.5);
+      expect(val).toBeLessThan(1.5);
+    }
+    expect(Math.abs(val - 1.0)).toBeLessThan(0.01);
+  });
+
   it('conserves exact volume when squashing and stretching', () => {
     const obj = new THREE.Group();
     for (const sy of [0.65, 0.85, 1.0, 1.25, 1.4]) {

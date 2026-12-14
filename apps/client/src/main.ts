@@ -27,7 +27,6 @@ import { OnlineGameClient } from './net/onlineClient.js';
 import { ClientNetReconciler } from './net/reconciler.js';
 import { BallEffects } from './render/ballEffects.js';
 import { BroadcastCameraController } from './render/cameraController.js';
-import { FirstPersonFootView } from './render/firstPersonFoot.js';
 import { selectAnimationClipName } from './render/character/animationStateMachine.js';
 import {
   loadCharacterVisual,
@@ -81,7 +80,6 @@ const elOnlineLeaveBtn = document.getElementById('online-leave-btn');
 const elDebugOverlay = document.getElementById('debug-overlay');
 const elMuteBtn = document.getElementById('mute-btn');
 const elCamBtn = document.getElementById('cam-btn');
-const elFpsCrosshair = document.getElementById('fps-crosshair');
 const elRestartBtn = document.getElementById('restart-btn');
 const elFsBtn = document.getElementById('fs-btn');
 const elMobileFsBtn = document.getElementById('mobile-fs-btn');
@@ -199,8 +197,6 @@ try {
 const camera = new THREE.PerspectiveCamera(46.5, window.innerWidth / window.innerHeight, 0.08, 100);
 scene.add(camera);
 const cameraController = new BroadcastCameraController(camera);
-const fpFoot = new FirstPersonFootView();
-camera.add(fpFoot.group);
 
 const hemiLight = new THREE.HemisphereLight(0x94a3b8, 0x1e293b, 0.42);
 scene.add(hemiLight);
@@ -613,14 +609,15 @@ elLandingOnlineBtn?.addEventListener('click', () =>
 
 function toggleCameraMode(): void {
   const next = cameraController.toggleMode();
-  const isFps = next === 'fps';
+  const isAction = next === 'fps';
   if (elCamBtn) {
-    elCamBtn.textContent = isFps ? 'CAM: FPS' : 'CAM: TPS';
-    elCamBtn.classList.toggle('fps-active', isFps);
+    elCamBtn.textContent = isAction ? 'CAM: ACTION' : 'CAM: HIGH';
+    elCamBtn.classList.toggle('fps-active', isAction);
   }
-  elFpsCrosshair?.classList.toggle('hidden', !isFps);
-  bannerText = isFps ? 'FIRST-PERSON POV (FPS) — PRESS V TO SWITCH' : 'BROADCAST POV (TPS)';
-  bannerTimerSec = 1.4;
+  bannerText = isAction
+    ? 'ACTION FOLLOW POV — SCROLL TO ZOOM • V TO SWITCH'
+    : 'OVERHEAD BROADCAST POV (HIGH)';
+  bannerTimerSec = 1.6;
 }
 
 elCamBtn?.addEventListener('click', () => {
@@ -680,6 +677,11 @@ const kbInput = new KeyboardMouseInput(
   },
   () => {
     toggleCameraMode();
+  },
+  (delta) => {
+    if (!inLanding && cameraController.getMode() === 'fps') {
+      cameraController.adjustFollowZoom(delta);
+    }
   },
 );
 
@@ -888,7 +890,6 @@ function handleSimEvents(events: readonly SimEvent[], stateAfter: SimState): voi
         !inLanding &&
         (ev.playerId === localSlotId || (!onlineClient.isInRoom() && hitter && !hitter.isBot))
       ) {
-        fpFoot.triggerKick(ev.actionType, ev.bodyPart, ev.superKick);
         triggerHaptic(
           ev.superKick || isSpike || isBlock
             ? 'spike'
@@ -1199,7 +1200,7 @@ function updateHud(state: SimState, fps: number, frameMs: number): void {
     elDebugOverlay.textContent = [
       `FPS: ${fps} (${frameMs.toFixed(1)} ms, EMA ${perfScaler.getEmaFrameMs().toFixed(1)} ms)`,
       `GFX: ${currentPreset} | DPR: ${perfScaler.getCurrentDpr().toFixed(2)} | ${tierLabel}`,
-      `Mode: ${state.mode} | Net: ${onlineClient.isInRoom() ? `${onlineClient.getRoomCode()} (${onlineClient.getPingMs()}ms, pend=${netReconciler.getPendingInputCount()})` : 'Offline'} | Cam: ${cameraController.getMode().toUpperCase()} | Input: ${activeInputLabel} | Tick: ${state.tick} | Hash: ${hash}`,
+      `Mode: ${state.mode} | Net: ${onlineClient.isInRoom() ? `${onlineClient.getRoomCode()} (${onlineClient.getPingMs()}ms, pend=${netReconciler.getPendingInputCount()})` : 'Offline'} | Cam: ${cameraController.getMode() === 'fps' ? `ACTION(${cameraController.getFollowZoom().toFixed(2)}x)` : 'HIGH'} | Input: ${activeInputLabel} | Tick: ${state.tick} | Hash: ${hash}`,
       `Phase: ${state.phase} | Server: ${state.score.servingTeam} (${state.score.servesRemainingInTurn})`,
       `Ball Pos: (${state.ball.pos.x.toFixed(2)}, ${state.ball.pos.y.toFixed(2)}, ${state.ball.pos.z.toFixed(2)})`,
       `Ball Vel: (${state.ball.vel.x.toFixed(2)}, ${state.ball.vel.y.toFixed(2)}, ${state.ball.vel.z.toFixed(2)})`,
@@ -1231,11 +1232,11 @@ const tmpHumanPos = new THREE.Vector3();
 const tmpDustPos = new THREE.Vector3();
 const tmpChargeProj = new THREE.Vector3();
 
-function positionChargeBar(isFps: boolean, humanPos: THREE.Vector3 | null): void {
+function positionChargeBar(humanPos: THREE.Vector3 | null): void {
   if (!elChargeWrap || elChargeWrap.classList.contains('hidden')) {
     return;
   }
-  if (isFps || !humanPos) {
+  if (!humanPos) {
     elChargeWrap.style.left = '50%';
     elChargeWrap.style.top = '36%';
     elChargeWrap.style.transform = 'translate(-50%, -50%)';
@@ -1374,7 +1375,7 @@ function animate(nowMs: number): void {
 
     const vis = playerVisuals.get(currPlayer.id);
     if (vis) {
-      vis.rig.root.visible = !(isFpsMode && isLocalControlled);
+      vis.rig.root.visible = true;
       vis.rig.root.position.set(px, py, pz);
       const targetYaw = netPose ? netPose.facingYaw : currPlayer.facingYaw;
       vis.rig.root.rotation.y = lerpAngle(
@@ -1463,8 +1464,8 @@ function animate(nowMs: number): void {
     tmpHumanPos.y,
     tmpHumanPos.z,
     localTeam === 'A' ? 1 : -1,
-    !inLanding && hasHuman && !isFpsMode,
-    !aim.charging,
+    !inLanding && hasHuman,
+    !isFpsMode && !aim.charging,
   );
 
   const humanSpeedXZ = humanPlayer ? Math.hypot(humanPlayer.vel.x, humanPlayer.vel.z) : 0;
@@ -1481,11 +1482,6 @@ function animate(nowMs: number): void {
         }
       : undefined,
   );
-  fpFoot.update(realFrameDt, isFpsMode, humanPlayer?.actionState ?? 'idle', humanSpeedXZ);
-  if (elFpsCrosshair) {
-    elFpsCrosshair.classList.toggle('ready', isFpsMode && strikeReadiness === 'ready');
-    elFpsCrosshair.classList.toggle('perfect', isFpsMode && strikeReadiness === 'volley');
-  }
 
   renderer.render(scene, camera);
 
@@ -1497,7 +1493,7 @@ function animate(nowMs: number): void {
   }
 
   updateHud(currState, currentFps, latestFrameMs);
-  positionChargeBar(isFpsMode, hasHuman ? tmpHumanPos : null);
+  positionChargeBar(hasHuman ? tmpHumanPos : null);
 }
 
 requestAnimationFrame(animate);

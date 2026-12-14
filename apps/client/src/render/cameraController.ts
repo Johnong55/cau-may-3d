@@ -15,6 +15,7 @@ export interface FpsCameraInput {
   readonly slowMoActive: boolean;
   readonly aspect: number;
   readonly teamSign?: 1 | -1 | undefined;
+  readonly zoom?: number | undefined;
 }
 
 export interface FpsCameraPose {
@@ -49,53 +50,64 @@ export function computeFpsCameraPose(input: FpsCameraInput): FpsCameraPose {
   } = input;
 
   const teamSign = input.teamSign ?? 1;
-  const eyeY = actionState === 'dive' ? 0.82 : 1.56;
+  const zoom = clampVal(input.zoom ?? 1, 0.72, 1.45);
+
+  // Tuned for 13.4m x 6.1m court, 1.52m net, and 1.38m chibi character height
+  const backDist = 3.75 * zoom;
+  const baseHeight = 2.48 + (zoom - 1.0) * 1.25;
+  const diveDrop = actionState === 'dive' ? 0.42 : 0;
+  const jumpLift = Math.max(0, humanPos.y) * 0.62;
+  const ballHighLift = Math.max(0, ballPos.y - 2.4) * 0.18;
+
   const isMovingOnGround =
     (actionState === 'run' || speedXZ > 0.35) && humanPos.y <= 0.05 && actionState !== 'dive';
-  const bobY = isMovingOnGround ? Math.sin(stridePhase * 2) * 0.032 : 0;
-  const bobX = isMovingOnGround ? Math.cos(stridePhase) * 0.014 : 0;
+  const bobY = isMovingOnGround ? Math.sin(stridePhase * 2) * 0.012 : 0;
 
-  const posX = humanPos.x + bobX;
-  const posY = Math.max(0.55, humanPos.y + eyeY + bobY - landingDip);
-  const posZ = humanPos.z - teamSign * 0.08;
+  // Dynamic horizontal focus blending ball X and court/aim anchor (Just Volleyball dynamic style)
+  const clampedBallX = clampVal(ballPos.x, -3.8, 3.8);
+  const anchorX = clampVal(aimX * 0.18, -1.2, 1.2);
+  const focusX = clampedBallX * 0.42 + anchorX * 0.58;
+  const lateralSwing = clampVal((humanPos.x - focusX) * 0.24, -1.15, 1.15);
 
-  const baseLookX = clampVal(aimX * 0.28, -2.1, 2.1);
-  const baseLookY = 1.25;
-  const baseLookZ = teamSign * -3.8;
+  const posX = clampVal(humanPos.x + lateralSwing, -6.2, 6.2);
+  const rawPosZ = humanPos.z + teamSign * backDist;
+  // Safe arena bounds: stays in front of far scoreboard (-13.125m) and well above bleachers (<=1.65m)
+  const posZ = clampVal(rawPosZ, -12.4, 12.4);
+  const wallPushLift = Math.abs(rawPosZ - posZ) * 0.3;
+  const posY = Math.max(
+    1.72,
+    baseHeight + jumpLift + ballHighLift + wallPushLift + bobY - diveDrop - landingDip * 0.45,
+  );
 
-  const isBallFrontOrHigh = (posZ - ballPos.z) * teamSign > 0.1 || ballPos.y > 2.0;
-  const trackWeight = ballPos.z * teamSign > -0.5 || ballPos.y > 2.0 ? 0.65 : 0.45;
-  const lookX = clampVal(ballPos.x * 0.58 + baseLookX * 0.42, -3.2, 3.2);
-  const rawLookY = isBallFrontOrHigh
-    ? ballPos.y * trackWeight + baseLookY * (1 - trackWeight)
-    : baseLookY;
-  const lookY = clampVal(rawLookY, 0.75, 4.65);
+  const lookX = clampVal(clampedBallX * 0.46 + humanPos.x * 0.36 + anchorX * 0.18, -3.1, 3.1);
+  const zoomLookLift = (zoom - 1.0) * 0.18;
+  const baseLookY = 1.18 + zoomLookLift + jumpLift * 0.35;
+  const ballTrackY = clampVal(ballPos.y, 0.4, 5.2);
+  const highBallWeight = ballPos.y > 2.2 ? 0.34 : 0.2;
+  const lookY = clampVal(ballTrackY * highBallWeight + baseLookY * (1 - highBallWeight), 0.75, 3.4);
 
-  const ballInFront = (posZ - ballPos.z) * teamSign > 1.5;
-  const rawLookZ = ballInFront ? ballPos.z * 0.55 + baseLookZ * 0.45 : baseLookZ;
-  const lookZ = teamSign > 0 ? Math.min(posZ - 2.2, rawLookZ) : Math.max(posZ + 2.2, rawLookZ);
+  const baseLookZ = -teamSign * 1.8;
+  const clampedBallZ = clampVal(ballPos.z, -6.5, 6.5);
+  const ballInFront = (posZ - clampedBallZ) * teamSign > 2.0;
+  const rawLookZ = ballInFront ? clampedBallZ * 0.34 + baseLookZ * 0.66 : baseLookZ;
+  const lookZ =
+    teamSign > 0 ? Math.min(humanPos.z - 2.6, rawLookZ) : Math.max(humanPos.z + 2.6, rawLookZ);
 
-  let rollRad = 0;
-  if (actionState === 'serve_kick') {
-    rollRad = -0.16;
-  } else if (actionState === 'spike_bicycle') {
-    rollRad = -0.22;
-  } else if (actionState === 'spike_roll') {
-    rollRad = 0.22;
-  } else if (actionState === 'dive') {
-    rollRad = 0.17;
-  }
-  rollRad = clampVal(rollRad, -0.26, 0.26);
+  // Keep horizon level in third-person follow/action mode to preserve court depth & cursor aim stability
+  const rollRad = 0;
 
+  // Just Volleyball default 72° FOV with aspect adaptation & dynamic action FOV
   const wideFactor = clampVal((aspect - 1.75) / 0.55, 0, 1);
-  const baseFov = 70 + wideFactor * 6;
+  const narrowFactor = clampVal((1.35 - aspect) / 0.5, 0, 1);
+  const baseFov = 72 + wideFactor * 4 + narrowFactor * 4;
   const aerialBonus =
     actionState === 'spike_bicycle' || actionState === 'spike_roll' || actionState === 'dive'
-      ? 3.5
+      ? 2.5
       : 0;
   const speedBonus = clampVal((ballSpeed - 12) * 0.15, 0, 2.0);
+  const moveBonus = clampVal((speedXZ - 2.8) * 0.25, 0, 0.8);
   const slowMoDelta = slowMoActive ? -2.5 : 0;
-  const fov = clampVal(baseFov + aerialBonus + speedBonus + slowMoDelta, 64, 82);
+  const fov = clampVal(baseFov + aerialBonus + speedBonus + moveBonus + slowMoDelta, 66, 84);
 
   return {
     pos: { x: posX, y: posY, z: posZ },
@@ -124,6 +136,8 @@ export class BroadcastCameraController {
   private stridePhase = 0;
   private landingDip = 0;
   private snapNextFrame = false;
+  private followZoom = 1.0;
+  private targetFollowZoom = 1.0;
 
   private hitStopSec = 0;
   private slowMoSec = 0;
@@ -169,6 +183,20 @@ export class BroadcastCameraController {
     const next: CameraMode = this.mode === 'tps' ? 'fps' : 'tps';
     this.setMode(next);
     return next;
+  }
+
+  getFollowZoom(): number {
+    return this.targetFollowZoom;
+  }
+
+  adjustFollowZoom(delta: number): number {
+    this.targetFollowZoom = clampVal(this.targetFollowZoom + delta, 0.72, 1.45);
+    return this.targetFollowZoom;
+  }
+
+  resetFollowZoom(): void {
+    this.followZoom = 1.0;
+    this.targetFollowZoom = 1.0;
   }
 
   triggerLandingDip(amount = 0.12): void {
@@ -250,6 +278,12 @@ export class BroadcastCameraController {
       }
       this.landingDip *= Math.exp(-14 * dt);
 
+      if (this.snapNextFrame) {
+        this.followZoom = this.targetFollowZoom;
+      } else {
+        this.followZoom += (this.targetFollowZoom - this.followZoom) * (1 - Math.exp(-12 * dt));
+      }
+
       const teamSign: 1 | -1 = this.localTeam === 'A' ? 1 : -1;
       const pose = computeFpsCameraPose({
         humanPos,
@@ -263,6 +297,7 @@ export class BroadcastCameraController {
         slowMoActive: this.slowMoSec > 0,
         aspect: this.camera.aspect,
         teamSign,
+        zoom: this.followZoom,
       });
 
       this.targetPos.set(pose.pos.x, pose.pos.y, pose.pos.z);
@@ -276,8 +311,8 @@ export class BroadcastCameraController {
         this.currentRoll = pose.rollRad;
         this.snapNextFrame = false;
       } else {
-        const posLerp = 1 - Math.exp(-26 * dt);
-        const lookLerp = 1 - Math.exp(-11 * dt);
+        const posLerp = 1 - Math.exp(-14 * dt);
+        const lookLerp = 1 - Math.exp(-10 * dt);
         const scalarLerp = 1 - Math.exp(-10 * dt);
         this.currentPos.lerp(this.targetPos, posLerp);
         this.currentLook.lerp(this.targetLook, lookLerp);

@@ -54,10 +54,22 @@ export function springStep(
   damping = 15,
   dt = 1 / 60,
 ): { readonly value: number; readonly vel: number } {
-  const nextVel = vel + (stiffness * (target - cur) - damping * vel) * dt;
+  const safeDt = Math.max(0, Math.min(0.25, Number.isFinite(dt) ? dt : 1 / 60));
+  if (safeDt === 0) {
+    return { value: cur, vel };
+  }
+  const maxSubDt = 1 / 60;
+  const steps = Math.max(1, Math.ceil(safeDt / maxSubDt));
+  const subDt = safeDt / steps;
+  let v = Number.isFinite(vel) ? vel : 0;
+  let x = Number.isFinite(cur) ? cur : target;
+  for (let i = 0; i < steps; i++) {
+    v = v + (stiffness * (target - x) - damping * v) * subDt;
+    x = x + v * subDt;
+  }
   return {
-    value: cur + nextVel * dt,
-    vel: nextVel,
+    value: x,
+    vel: v,
   };
 }
 
@@ -65,7 +77,7 @@ export function springStep(
  * Volume-preserving squash & stretch: sx * sy * sz === 1.
  */
 export function applyVolumeSquash(obj: THREE.Object3D, sy: number): void {
-  const safeSy = Math.max(0.25, sy);
+  const safeSy = Math.max(0.45, Math.min(1.65, Number.isFinite(sy) ? sy : 1));
   const inv = 1 / Math.sqrt(safeSy);
   obj.scale.set(inv, safeSy, inv);
 }
