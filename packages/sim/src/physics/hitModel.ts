@@ -70,6 +70,30 @@ export function computeContactReach(
   };
 }
 
+export function measureContactReach(
+  player: PlayerState,
+  ballPos: Vec3,
+  config: GameConfig,
+): {
+  readonly origin: Vec3;
+  readonly maxReach: number;
+  readonly normalizedDist: number;
+  readonly effectiveDist: number;
+} {
+  const { origin, maxReach } = computeContactReach(player, config);
+  const dx = ballPos.x - origin.x;
+  const dz = ballPos.z - origin.z;
+  const dy = ballPos.y - origin.y;
+  const maxReachY = maxReach + (dy > 0 ? config.hitModel.overheadReachYBonusM : 0.15);
+  const normalizedDist = Math.hypot(dx / maxReach, dy / maxReachY, dz / maxReach);
+  return {
+    origin,
+    maxReach,
+    normalizedDist,
+    effectiveDist: normalizedDist * maxReach,
+  };
+}
+
 export function evaluateStrikeReadiness(
   player: PlayerState,
   ball: BallState,
@@ -78,20 +102,21 @@ export function evaluateStrikeReadiness(
   if (!ball.inPlay) {
     return 'none';
   }
-  const { origin, maxReach } = computeContactReach(player, config);
-  const dist = distance(origin, ball.pos);
+  const { maxReach, normalizedDist } = measureContactReach(player, ball.pos, config);
   const distXZ = Math.hypot(ball.pos.x - player.pos.x, ball.pos.z - player.pos.z);
 
   if (
-    (!player.grounded && dist <= maxReach && ball.pos.y >= config.hitModel.spikeMinBallHeightM) ||
+    (!player.grounded &&
+      normalizedDist <= 1 &&
+      ball.pos.y >= config.hitModel.spikeMinBallHeightM) ||
     (player.grounded &&
-      distXZ <= config.player.reachRadius + config.hitModel.aerialReachBonusM &&
+      distXZ <= maxReach + config.hitModel.aerialReachBonusM &&
       ball.pos.y >= config.hitModel.spikeMinBallHeightM + 0.12 &&
       ball.pos.y <= 2.65)
   ) {
     return 'volley';
   }
-  if (dist <= maxReach) {
+  if (normalizedDist <= 1) {
     return 'ready';
   }
   return 'none';
@@ -205,17 +230,23 @@ function defaultTargetForShot(
     return { target: vec3(clampedX, 0.08, clampedZ), isSelfSet: false };
   }
 
-  // Dedicated Cushion Trap / Quick Self-Set setup right into the player's own striking zone
+  // Directional Cushion Trap / Self-Set following physical joystick or WASD vector
   if (input.trapPressed && phase === 'RALLY') {
-    const playerDepth = player.pos.z * sideSign;
-    const tx =
-      actionType === 'set'
-        ? clamp(player.pos.x * 0.65, -1.8, 1.8)
-        : clamp(player.pos.x * 0.8, -2.0, 2.0);
-    const tz =
-      actionType === 'set'
-        ? sideSign * clamp(playerDepth - 1.25, 0.95, 2.2)
-        : sideSign * clamp(playerDepth - 1.15, 1.1, 4.1);
+    const moveLen = Math.hypot(input.moveX, input.moveZ);
+    const ownMinZ = 0.55;
+    const ownMaxZ = config.court.halfLength - 0.35;
+    const maxTrapX = config.court.halfWidth - 0.35;
+    if (moveLen > 0.15) {
+      const dirX = input.moveX / moveLen;
+      const dirZ = input.moveZ / moveLen;
+      const travelDist = 1.35 + 0.95 * Math.min(1, moveLen);
+      const tx = clamp(player.pos.x + dirX * travelDist, -maxTrapX, maxTrapX);
+      const rawZ = player.pos.z + dirZ * travelDist;
+      const tz = sideSign > 0 ? clamp(rawZ, ownMinZ, ownMaxZ) : clamp(rawZ, -ownMaxZ, -ownMinZ);
+      return { target: vec3(tx, 0.08, tz), isSelfSet: true };
+    }
+    const tx = clamp(player.pos.x * 0.85, -2.0, 2.0);
+    const tz = sideSign * clamp(player.pos.z * sideSign - 1.0, 0.85, ownMaxZ);
     return { target: vec3(tx, 0.08, tz), isSelfSet: true };
   }
 
@@ -258,10 +289,9 @@ export function computeHitOutcome(
   rng: SeededRng,
   config: GameConfig,
 ): HitAttemptResult | null {
-  const { origin: contactOrigin, maxReach } = computeContactReach(player, config);
+  const { maxReach, normalizedDist, effectiveDist } = measureContactReach(player, ball.pos, config);
 
-  const dist = distance(contactOrigin, ball.pos);
-  if (dist > maxReach) {
+  if (normalizedDist > 1) {
     return null;
   }
 
@@ -278,7 +308,7 @@ export function computeHitOutcome(
   const actionType = selectActionType(player, ball, input, phase, rally, config);
   const bodyPart = selectBodyPart(player, ball, actionType);
   const timing = evaluateTiming(
-    dist,
+    effectiveDist,
     maxReach,
     ball.pos.y,
     player.pos.y + config.hitModel.sweetSpotHeightM,

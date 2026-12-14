@@ -174,15 +174,15 @@ function stepPlayer(
   let grounded = player.grounded;
 
   const canControl = phase !== 'POINT_OVER' && phase !== 'SET_OVER' && phase !== 'MATCH_OVER';
+  const playerSideSign = player.team === 'A' ? 1 : -1;
 
   if (canControl && input.divePressed && diveCooldownSec <= 0 && grounded && diveTimerSec <= 0) {
     const dirLen = Math.hypot(normX, normZ);
-    const sideSign = player.team === 'A' ? 1 : -1;
     const toBallX = ball.pos.x - player.pos.x;
     const toBallZ = ball.pos.z - player.pos.z;
     const toBallDist = Math.hypot(toBallX, toBallZ);
     const ballApproach =
-      ball.inPlay && toBallDist > 0.12 && toBallDist <= 5.2 && ball.pos.z * sideSign > -0.8;
+      ball.inPlay && toBallDist > 0.12 && toBallDist <= 5.2 && ball.pos.z * playerSideSign > -0.8;
 
     if (ballApproach) {
       const bx = toBallX / toBallDist;
@@ -232,6 +232,33 @@ function stepPlayer(
     if (canControl && input.jumpPressed && grounded) {
       vy = config.player.jumpVelocity;
       grounded = false;
+      if (ball.inPlay && ball.pos.z * playerSideSign > -0.6 && ball.pos.y >= 0.95) {
+        const toBallX = ball.pos.x - player.pos.x;
+        const toBallZ = ball.pos.z - player.pos.z;
+        const distXZ = Math.hypot(toBallX, toBallZ);
+        if (distXZ > 0.18 && distXZ <= 2.4) {
+          const pull = Math.min(2.6, distXZ * 1.45);
+          vx = vx * 0.55 + (toBallX / distXZ) * pull;
+          vz = vz * 0.55 + (toBallZ / distXZ) * pull;
+        }
+      }
+    }
+
+    if (
+      canControl &&
+      grounded &&
+      diveTimerSec <= 0 &&
+      ball.inPlay &&
+      (input.actionReleased || input.trapPressed)
+    ) {
+      const toBallX = ball.pos.x - player.pos.x;
+      const toBallZ = ball.pos.z - player.pos.z;
+      const distXZ = Math.hypot(toBallX, toBallZ);
+      if (ball.pos.z * playerSideSign > -0.4 && distXZ > 0.3 && distXZ <= 2.1) {
+        const lunge = 1.8;
+        vx = vx * 0.45 + (toBallX / distXZ) * lunge;
+        vz = vz * 0.45 + (toBallZ / distXZ) * lunge;
+      }
     }
   }
 
@@ -244,6 +271,17 @@ function stepPlayer(
     ball.pos.y >= config.hitModel.spikeMinBallHeightM &&
     Math.hypot(ball.pos.x - player.pos.x, ball.pos.z - player.pos.z) <=
       config.player.reachRadius + config.hitModel.aerialReachBonusM + 0.5;
+
+  if (volleyHangActive) {
+    const toBallX = ball.pos.x - player.pos.x;
+    const toBallZ = ball.pos.z - player.pos.z;
+    const distXZ = Math.hypot(toBallX, toBallZ);
+    if (distXZ > 0.15 && distXZ <= 2.1) {
+      const drift = 2.4 * dt;
+      vx += (toBallX / distXZ) * drift;
+      vz += (toBallZ / distXZ) * drift;
+    }
+  }
 
   vy -= config.physics.gravity * (volleyHangActive ? config.player.volleyHangGravityScale : 1) * dt;
 
@@ -291,7 +329,6 @@ function stepPlayer(
 
   const nextActionTimer = Math.max(0, player.actionTimerSec - dt);
   const speedXZ = Math.hypot(clampedHoriz.x, clampedHoriz.z);
-  const playerSideSign = player.team === 'A' ? 1 : -1;
   const jumpBlockingAtNet =
     phase === 'RALLY' &&
     !grounded &&
@@ -714,10 +751,16 @@ export function stepSimulation(
         player.actionState === 'dive' &&
         player.diveTimerSec > 0 &&
         ball.lastTouchPlayerId !== player.id;
+      const isUrgentFloorRescue =
+        input.actionPressed &&
+        ball.pos.y < 0.48 &&
+        ball.vel.y < -0.8 &&
+        ball.lastTouchPlayerId !== player.id;
       const freshTrigger =
         (input.actionPressed && !input.actionHeld) ||
         (!wasIgnoringRelease && input.actionReleased) ||
-        input.trapPressed;
+        input.trapPressed ||
+        isUrgentFloorRescue;
       const wantsHit = freshTrigger || player.swingBufferTicks > 0 || isAutoDiveSave;
       if (!wantsHit) {
         continue;

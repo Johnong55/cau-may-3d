@@ -73,6 +73,7 @@ export class BallEffects {
   readonly mesh: THREE.Mesh;
   readonly shadow: THREE.Mesh;
   readonly landingRing: THREE.Mesh;
+  readonly dropLine: THREE.Mesh;
   readonly strikeHalo: THREE.Mesh;
   readonly trailMesh: THREE.Mesh;
 
@@ -80,8 +81,9 @@ export class BallEffects {
   private readonly trailPositions = new Float32Array(TRAIL_POINTS * 2 * 3);
   private readonly trailMat: THREE.MeshBasicMaterial;
   private readonly landingRingMat: THREE.MeshBasicMaterial;
+  private readonly dropLineMat: THREE.MeshBasicMaterial;
   private readonly strikeHaloMat: THREE.MeshBasicMaterial;
-  private readonly ballMat: THREE.MeshPhysicalMaterial;
+  private readonly ballMat: THREE.MeshStandardMaterial;
   private activeTrailPoints = TRAIL_POINTS;
   private superShotActive = false;
 
@@ -92,6 +94,7 @@ export class BallEffects {
   private pulseTime = 0;
   private readonly tempVel = new THREE.Vector3();
   private readonly tempSide = new THREE.Vector3();
+  private readonly tempView = new THREE.Vector3();
   private readonly camPosTmp = new THREE.Vector3();
 
   constructor(config: GameConfig) {
@@ -149,18 +152,35 @@ export class BallEffects {
     this.shadow.position.y = 0.01;
     this.group.add(this.shadow);
 
-    const ringGeo = new THREE.RingGeometry(0.16, 0.24, 32);
+    const ringGeo = new THREE.RingGeometry(0.24, 0.36, 28);
     ringGeo.rotateX(-Math.PI / 2);
     this.landingRingMat = new THREE.MeshBasicMaterial({
       color: 0xffe066,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       depthWrite: false,
     });
     this.landingRing = new THREE.Mesh(ringGeo, this.landingRingMat);
     this.landingRing.position.y = 0.015;
     this.landingRing.visible = false;
+
+    const dotGeo = new THREE.CircleGeometry(0.08, 16);
+    dotGeo.rotateX(-Math.PI / 2);
+    const dotMesh = new THREE.Mesh(dotGeo, this.landingRingMat);
+    dotMesh.position.y = 0.002;
+    this.landingRing.add(dotMesh);
     this.group.add(this.landingRing);
+
+    const dropGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6);
+    this.dropLineMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    this.dropLine = new THREE.Mesh(dropGeo, this.dropLineMat);
+    this.dropLine.visible = false;
+    this.group.add(this.dropLine);
 
     const haloGeo = new THREE.RingGeometry(visualR * 1.55, visualR * 2.15, 28);
     this.strikeHaloMat = new THREE.MeshBasicMaterial({
@@ -272,6 +292,25 @@ export class BallEffects {
     this.squashVel = sp.vel;
     applyVolumeSquash(this.ballPivot, this.squashSy);
 
+    // Vertical height drop-line from ball to ground shadow for depth readability
+    if (inPlay && pos.y > 0.35) {
+      this.dropLine.visible = true;
+      this.dropLine.position.set(pos.x, pos.y * 0.5, pos.z);
+      this.dropLine.scale.set(1, Math.max(0.05, pos.y), 1);
+      if (strikeReadiness === 'volley') {
+        this.dropLineMat.color.setHex(0xfacc15);
+        this.dropLineMat.opacity = 0.55;
+      } else if (strikeReadiness === 'ready') {
+        this.dropLineMat.color.setHex(0x22d3ee);
+        this.dropLineMat.opacity = 0.45;
+      } else {
+        this.dropLineMat.color.setHex(0xfef08a);
+        this.dropLineMat.opacity = 0.24;
+      }
+    } else {
+      this.dropLine.visible = false;
+    }
+
     // Ground contact shadow
     this.shadow.position.set(pos.x, 0.01, pos.z);
     const shadowScale = Math.max(0.35, 1 - pos.y * 0.16);
@@ -329,11 +368,11 @@ export class BallEffects {
       if (this.tempVel.lengthSq() < 1e-6) {
         this.tempVel.set(0, 1, 0);
       }
-      const viewDir = this.camPosTmp.clone().sub(pt).normalize();
-      this.tempSide.crossVectors(this.tempVel, viewDir).normalize();
+      this.tempView.subVectors(this.camPosTmp, pt).normalize();
+      this.tempSide.crossVectors(this.tempVel, this.tempView).normalize();
 
       const frac = 1 - i / (ptCount - 1);
-      const halfWidth = (this.superShotActive ? 0.095 : 0.055) * frac * frac;
+      const halfWidth = (this.superShotActive ? 0.135 : 0.055) * frac * frac;
 
       const idx = i * 6;
       this.trailPositions[idx] = pt.x - this.tempSide.x * halfWidth;

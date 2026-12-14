@@ -53,8 +53,10 @@ export function computeFpsCameraPose(input: FpsCameraInput): FpsCameraPose {
   const zoom = clampVal(input.zoom ?? 1, 0.72, 1.45);
 
   // Tuned for 13.4m x 6.1m court, 1.52m net, and 1.38m chibi character height
-  const backDist = 3.75 * zoom;
-  const baseHeight = 2.48 + (zoom - 1.0) * 1.25;
+  // Pull back subtly when a lobbed ball sails overhead / behind the player
+  const behindDelta = clampVal((ballPos.z - humanPos.z) * teamSign - 0.25, 0, 3.5);
+  const backDist = 3.75 * zoom + behindDelta * 0.42;
+  const baseHeight = 2.48 + (zoom - 1.0) * 1.25 + behindDelta * 0.12;
   const diveDrop = actionState === 'dive' ? 0.42 : 0;
   const jumpLift = Math.max(0, humanPos.y) * 0.62;
   const ballHighLift = Math.max(0, ballPos.y - 2.4) * 0.18;
@@ -99,7 +101,7 @@ export function computeFpsCameraPose(input: FpsCameraInput): FpsCameraPose {
   // Just Volleyball default 72° FOV with aspect adaptation & dynamic action FOV
   const wideFactor = clampVal((aspect - 1.75) / 0.55, 0, 1);
   const narrowFactor = clampVal((1.35 - aspect) / 0.5, 0, 1);
-  const baseFov = 72 + wideFactor * 4 + narrowFactor * 4;
+  const baseFov = 72 + wideFactor * 4 + narrowFactor * 4 + behindDelta * 1.1;
   const aerialBonus =
     actionState === 'spike_bicycle' || actionState === 'spike_roll' || actionState === 'dive'
       ? 2.5

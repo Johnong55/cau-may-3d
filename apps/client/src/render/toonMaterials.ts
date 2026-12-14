@@ -59,15 +59,11 @@ export function createPuffyMaterial(
     readonly clearcoat?: number;
     readonly sheen?: number;
   },
-): THREE.MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({
+): THREE.MeshStandardMaterial {
+  const mat = new THREE.MeshStandardMaterial({
     color,
-    roughness: options?.roughness ?? 0.44,
-    metalness: 0.02,
-    clearcoat: options?.clearcoat ?? 0.38,
-    clearcoatRoughness: 0.48,
-    sheen: options?.sheen ?? 0.35,
-    sheenColor: new THREE.Color(0xffffff),
+    roughness: options?.roughness ?? 0.62,
+    metalness: 0.04,
     transparent: options?.transparent ?? false,
     opacity: options?.opacity ?? 1,
   });
@@ -84,7 +80,7 @@ export function createToonMaterial(
     readonly transparent?: boolean;
     readonly opacity?: number;
   },
-): THREE.MeshPhysicalMaterial {
+): THREE.MeshStandardMaterial {
   return createPuffyMaterial(color, options);
 }
 

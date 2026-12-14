@@ -122,6 +122,7 @@ export interface GameConfig {
     readonly superKickApexDropM: number;
     readonly superKickSpinScale: number;
     readonly superKickSigmaScale: number;
+    readonly overheadReachYBonusM: number;
   };
   readonly bot: Readonly<Record<BotDifficulty, BotProfileConfig>>;
   readonly botTuning: {
@@ -203,21 +204,21 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     groundFriction: 0.88,
     netTapeRestitution: 0.45,
     netMeshDamping: 0.18,
-    maxBallSpeed: 30.0,
-    powerShotGravityScale: 2.25,
+    maxBallSpeed: 38.0,
+    powerShotGravityScale: 3.6,
   },
   player: {
-    moveSpeed: 5.4,
-    accel: 28.0,
-    decel: 24.0,
+    moveSpeed: 5.85,
+    accel: 34.0,
+    decel: 28.0,
     jumpVelocity: 5.55,
-    volleyHangGravityScale: 0.72,
-    diveSpeed: 7.8,
-    diveDurationSec: 0.46,
+    volleyHangGravityScale: 0.56,
+    diveSpeed: 8.8,
+    diveDurationSec: 0.52,
     diveCooldownSec: 0.8,
     capsuleRadius: 0.32,
     capsuleHeight: 1.75,
-    reachRadius: 0.98,
+    reachRadius: 1.12,
     centreLineBuffer: 0.05,
     netTouchClearanceM: 0.06,
   },
@@ -242,18 +243,18 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     sweetSpotHeightM: 1.15,
     spikeMinBallHeightM: 1.22,
     hitCooldownTicks: 18,
-    diveReachBonusM: 0.72,
+    diveReachBonusM: 0.92,
     diveSaveApexM: 4.15,
     defaultTopSpinRadS: 18,
     defaultBackSpinRadS: -10,
-    dragCompensationIters: 4,
+    dragCompensationIters: 5,
     selfSetApexM: 4.25,
     selfSetSigmaScale: 0.5,
-    cushionTrapApexM: 4.05,
-    swingBufferTicks: 12,
-    aerialReachBonusM: 0.42,
-    standingContactOriginY: 1.02,
-    aerialContactOriginY: 1.32,
+    cushionTrapApexM: 3.75,
+    swingBufferTicks: 16,
+    aerialReachBonusM: 0.58,
+    standingContactOriginY: 1.08,
+    aerialContactOriginY: 1.38,
     blockNetZoneZ: 1.4,
     blockMinBallHeightM: 1.18,
     blockReachRadiusM: 1.2,
@@ -266,6 +267,7 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     superKickApexDropM: 1.25,
     superKickSpinScale: 1.85,
     superKickSigmaScale: 0.55,
+    overheadReachYBonusM: 0.55,
   },
   bot: {
     easy: {

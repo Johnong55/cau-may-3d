@@ -164,7 +164,8 @@ export class CharacterAnimator {
     }
     const prevAction = this.actions.get(this.currentClip);
     action.reset();
-    action.time = action.getClip().duration * Math.max(0, Math.min(0.4, startOffsetNorm));
+    const clampedOffset = Math.max(0, Math.min(0.55, startOffsetNorm));
+    action.time = action.getClip().duration * clampedOffset;
     action.enabled = true;
     action.play();
     if (prevAction && prevAction !== action) {
@@ -178,7 +179,7 @@ export class CharacterAnimator {
       onContact,
       fired: false,
     };
-    this.currentIkWeight = 0.45;
+    this.currentIkWeight = clampedOffset >= 0.2 ? 0.92 : 0.45;
   }
 
   /**

@@ -345,13 +345,11 @@ export function createCourtGroup(config: GameConfig): CourtVisual {
     const board = new THREE.Mesh(sideBoardGeo, bannerMat);
     board.position.set(xSign * (halfWidth + freeZoneMargin * 1.05), 0.28, 0);
     board.receiveShadow = true;
-    board.castShadow = true;
     group.add(board);
   }
   const endBoardGeo = new RoundedBoxGeometry(width + freeZoneMargin * 2.1, 0.58, 0.24, 4, 0.06);
   const endBoard = new THREE.Mesh(endBoardGeo, bannerMat);
   endBoard.position.set(0, 0.29, -(halfLength + freeZoneMargin * 1.05));
-  endBoard.castShadow = true;
   group.add(endBoard);
 
   // Dark tiered stadium grandstands & seated spectator crowd
@@ -714,6 +712,7 @@ export function createCourtGroup(config: GameConfig): CourtVisual {
 
   let cheerTimer = 0;
   let idleTime = 0;
+  let crowdUpdateAccum = 0;
   let refCall: RefereeCall = 'play';
   let refTimer = 0;
   let refPointSide: TeamId | null = null;
@@ -874,6 +873,7 @@ export function createCourtGroup(config: GameConfig): CourtVisual {
     setNetHeight,
     triggerCrowdCheer(durationSec = 1.6): void {
       cheerTimer = Math.max(cheerTimer, durationSec);
+      crowdUpdateAccum = 1;
     },
     triggerNetImpact,
     signalReferee,
@@ -884,7 +884,12 @@ export function createCourtGroup(config: GameConfig): CourtVisual {
       }
       stepNetCloth(dt);
       updateRefereePose(dt);
-      updateCrowdMatrices();
+      crowdUpdateAccum += dt;
+      const crowdInterval = cheerTimer > 0 ? 0.066 : 0.33;
+      if (crowdUpdateAccum >= crowdInterval) {
+        crowdUpdateAccum = 0;
+        updateCrowdMatrices();
+      }
     },
   };
 }

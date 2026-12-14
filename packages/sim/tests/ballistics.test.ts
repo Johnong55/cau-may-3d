@@ -530,7 +530,7 @@ describe('cushion trap, aerial volley, and swing buffer feel', () => {
       powerHit?.newBallVel.y ?? 0,
       powerHit?.newBallVel.z ?? 0,
     );
-    expect(powerSpeed).toBeGreaterThan(normalSpeed * 1.25);
+    expect(powerSpeed).toBeGreaterThan(normalSpeed * 1.45);
 
     if (powerHit) {
       let simBall: BallState = {
@@ -676,5 +676,88 @@ describe('cushion trap, aerial volley, and swing buffer feel', () => {
         expect(outcome.newBallVel.y).toBeGreaterThan(5.0);
       }
     }
+  });
+
+  it('steers directional TRAP along joystick/WASD move vector within own court half', () => {
+    const state = createInitialSimState({ seed: 88, mode: '1v1' });
+    const playerA: PlayerState = {
+      ...(state.players[0] as PlayerState),
+      pos: vec3(0, 0, 3.8),
+      grounded: true,
+    };
+    const ballNear: BallState = {
+      pos: vec3(0, 1.3, 3.5),
+      vel: vec3(0, -0.8, 1.2),
+      spin: ZERO_VEC3,
+      inPlay: true,
+      lastTouchTeam: 'B',
+      lastTouchPlayerId: 'B_tekong',
+      touchedNetThisFlight: false,
+      sideOnLastHit: 'B',
+      isPowerShot: false,
+    };
+
+    const trapRight = computeHitOutcome(
+      playerA,
+      ballNear,
+      { ...createEmptyInput(10, 10), moveX: 1, moveZ: -0.4, trapPressed: true },
+      'RALLY',
+      state.rally,
+      new SeededRng(501),
+      DEFAULT_GAME_CONFIG,
+    );
+    const trapLeftBack = computeHitOutcome(
+      playerA,
+      ballNear,
+      { ...createEmptyInput(11, 11), moveX: -1, moveZ: 0.8, trapPressed: true },
+      'RALLY',
+      state.rally,
+      new SeededRng(501),
+      DEFAULT_GAME_CONFIG,
+    );
+
+    expect(trapRight).not.toBeNull();
+    expect(trapLeftBack).not.toBeNull();
+    expect(trapRight?.targetPos.x).toBeGreaterThan(1.2);
+    expect(trapRight?.targetPos.z).toBeGreaterThan(0.5);
+    expect(trapRight?.targetPos.z).toBeLessThan(playerA.pos.z);
+
+    expect(trapLeftBack?.targetPos.x).toBeLessThan(-1.2);
+    expect(trapLeftBack?.targetPos.z).toBeGreaterThan(playerA.pos.z);
+    expect(trapLeftBack?.targetPos.z).toBeLessThan(DEFAULT_GAME_CONFIG.court.halfLength);
+  });
+
+  it('reaches overhead balls passing slightly above standing player head', () => {
+    const state = createInitialSimState({ seed: 91, mode: '1v1' });
+    const playerA: PlayerState = {
+      ...(state.players[0] as PlayerState),
+      pos: vec3(0, 0, 3.2),
+      grounded: true,
+    };
+    const overheadBall: BallState = {
+      pos: vec3(0.1, 2.25, 3.35),
+      vel: vec3(0, -0.4, 2.5),
+      spin: ZERO_VEC3,
+      inPlay: true,
+      lastTouchTeam: 'B',
+      lastTouchPlayerId: 'B_tekong',
+      touchedNetThisFlight: false,
+      sideOnLastHit: 'B',
+      isPowerShot: false,
+    };
+
+    const readiness = evaluateStrikeReadiness(playerA, overheadBall, DEFAULT_GAME_CONFIG);
+    const hit = computeHitOutcome(
+      playerA,
+      overheadBall,
+      { ...createEmptyInput(15, 15), aimX: 0, aimZ: 1.8, actionPressed: true },
+      'RALLY',
+      state.rally,
+      new SeededRng(601),
+      DEFAULT_GAME_CONFIG,
+    );
+
+    expect(readiness).not.toBe('none');
+    expect(hit).not.toBeNull();
   });
 });

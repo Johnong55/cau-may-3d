@@ -220,6 +220,7 @@ export interface LocalPlayerMarker {
     teamSign: 1 | -1,
     visible: boolean,
     showOverheadArrow: boolean,
+    ballTargetPos?: { readonly x: number; readonly z: number } | null,
   ): void;
 }
 
@@ -264,6 +265,22 @@ export function createLocalPlayerMarker(): LocalPlayerMarker {
   chevron.position.set(0, 0.005, -0.78);
   floorGroup.add(chevron);
 
+  const ballDirPivot = new THREE.Group();
+  floorGroup.add(ballDirPivot);
+
+  const ballDirGeo = new THREE.ConeGeometry(0.15, 0.28, 3);
+  ballDirGeo.rotateX(Math.PI / 2);
+  const ballDirMat = new THREE.MeshBasicMaterial({
+    color: 0xf97316,
+    transparent: true,
+    opacity: 0.94,
+    depthWrite: false,
+  });
+  const ballDirArrow = new THREE.Mesh(ballDirGeo, ballDirMat);
+  ballDirArrow.position.set(0, 0.01, 0.96);
+  ballDirPivot.add(ballDirArrow);
+  ballDirPivot.visible = false;
+
   const arrowGeo = new THREE.ConeGeometry(0.11, 0.22, 4);
   arrowGeo.rotateX(Math.PI);
   const arrowMat = new THREE.MeshBasicMaterial({
@@ -287,6 +304,7 @@ export function createLocalPlayerMarker(): LocalPlayerMarker {
       teamSign: 1 | -1,
       visible: boolean,
       showOverheadArrow: boolean,
+      ballTargetPos: { readonly x: number; readonly z: number } | null = null,
     ): void {
       group.visible = visible;
       if (!visible) {
@@ -301,6 +319,22 @@ export function createLocalPlayerMarker(): LocalPlayerMarker {
       floorGroup.position.set(x, 0.018, z);
       chevron.position.z = -0.78 * teamSign;
       chevron.rotation.y = teamSign > 0 ? 0 : Math.PI;
+
+      if (ballTargetPos && ballTargetPos.z * teamSign > -0.35) {
+        const dx = ballTargetPos.x - x;
+        const dz = ballTargetPos.z - z;
+        const dist = Math.hypot(dx, dz);
+        const isBehind = dz * teamSign > 0.15;
+        if (dist > 1.05 || (isBehind && dist > 0.45)) {
+          ballDirPivot.visible = true;
+          ballDirPivot.rotation.y = Math.atan2(dx, dz);
+          ballDirMat.color.setHex(isBehind ? 0xff4500 : 0x38bdf8);
+        } else {
+          ballDirPivot.visible = false;
+        }
+      } else {
+        ballDirPivot.visible = false;
+      }
 
       overheadArrow.visible = showOverheadArrow;
       if (showOverheadArrow) {

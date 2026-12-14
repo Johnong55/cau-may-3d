@@ -106,6 +106,9 @@ export class KeyboardMouseInput {
   };
 
   private readonly handlePointerMove = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'touch') {
+      return;
+    }
     const rect = this.canvas.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       return;
@@ -149,6 +152,9 @@ export class KeyboardMouseInput {
   };
 
   private readonly handlePointerDown = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'touch') {
+      return;
+    }
     if (ev.button === 2) {
       ev.preventDefault();
       this.handlePointerMove(ev);
@@ -163,6 +169,9 @@ export class KeyboardMouseInput {
   };
 
   private readonly handlePointerUp = (ev: PointerEvent): void => {
+    if (ev.pointerType === 'touch') {
+      return;
+    }
     if (ev.button !== 0) {
       return;
     }

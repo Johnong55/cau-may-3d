@@ -1,5 +1,7 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '@caumay/sim';
+import { KeyboardMouseInput } from '../src/input/keyboardMouseInput.js';
 import {
   computeJoystickVector,
   computeKickStickAim,
@@ -55,5 +57,61 @@ describe('touchMath', () => {
 
     const center = mapScreenDragToCourtAim(0.5, 0.5, DEFAULT_GAME_CONFIG);
     expect(Math.abs(center.aimX)).toBeLessThan(1e-6);
+  });
+
+  it('ignores touch pointer events on canvas so tapping empty court never triggers power bar', () => {
+    const winListeners = new Map<string, (ev: unknown) => void>();
+    const canvasListeners = new Map<string, (ev: unknown) => void>();
+
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window: unknown }).window = {
+      addEventListener(type: string, fn: (ev: unknown) => void): void {
+        winListeners.set(type, fn);
+      },
+      removeEventListener(type: string): void {
+        winListeners.delete(type);
+      },
+    };
+
+    const fakeCanvas = {
+      addEventListener(type: string, fn: (ev: unknown) => void): void {
+        canvasListeners.set(type, fn);
+      },
+      removeEventListener(type: string): void {
+        canvasListeners.delete(type);
+      },
+      getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+        return { left: 0, top: 0, width: 800, height: 400 };
+      },
+    } as unknown as HTMLCanvasElement;
+
+    try {
+      const camera = new THREE.PerspectiveCamera(50, 2, 0.1, 100);
+      camera.position.set(0, 8, 12);
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+
+      const kb = new KeyboardMouseInput(fakeCanvas, camera, DEFAULT_GAME_CONFIG, () => {});
+      const down = canvasListeners.get('pointerdown');
+      expect(down).toBeDefined();
+
+      // Touch tap on canvas must be ignored completely
+      down?.({ button: 0, pointerType: 'touch', clientX: 400, clientY: 200 });
+      expect(kb.getAimPreview().charging).toBe(false);
+      const touchTick = kb.consumeFrameInput(1, 1);
+      expect(touchTick.actionPressed).toBe(false);
+      expect(touchTick.actionHeld).toBe(false);
+
+      // Mouse click on canvas should still start action charge normally
+      down?.({ button: 0, pointerType: 'mouse', clientX: 400, clientY: 200 });
+      expect(kb.getAimPreview().charging).toBe(true);
+      const mouseTick = kb.consumeFrameInput(2, 2);
+      expect(mouseTick.actionPressed).toBe(true);
+      expect(mouseTick.actionHeld).toBe(true);
+
+      kb.dispose();
+    } finally {
+      (globalThis as { window?: unknown }).window = originalWindow;
+    }
   });
 });

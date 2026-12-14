@@ -27,6 +27,7 @@ import { OnlineGameClient } from './net/onlineClient.js';
 import { ClientNetReconciler } from './net/reconciler.js';
 import { BallEffects } from './render/ballEffects.js';
 import { BroadcastCameraController } from './render/cameraController.js';
+import { ANIMATION_CONTACT_TIMES } from './render/character/animationClips.js';
 import { selectAnimationClipName } from './render/character/animationStateMachine.js';
 import {
   loadCharacterVisual,
@@ -186,12 +187,14 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1320);
 scene.fog = new THREE.Fog(0x0b1320, 28, 78);
 
-try {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-} catch {
-  // Fallback gracefully if PMREM is unavailable
+if (currentPreset !== 'low' && !isSoftwareWebGL) {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+  } catch {
+    // Fallback gracefully if PMREM is unavailable
+  }
 }
 
 const camera = new THREE.PerspectiveCamera(46.5, window.innerWidth / window.innerHeight, 0.08, 100);
@@ -902,8 +905,8 @@ function handleSimEvents(events: readonly SimEvent[], stateAfter: SimState): voi
       if (!inLanding) {
         if (ev.superKick) {
           cameraController.addShake(0.58);
-          cameraController.triggerHitStop(0.055);
-          cameraController.triggerSlowMo(0.38, 0.26);
+          cameraController.triggerHitStop(0.052);
+          cameraController.triggerSlowMo(0.55, 0.14);
         } else if (isSpike || isBlock) {
           cameraController.addShake(isBlock ? 0.42 : 0.45);
           cameraController.triggerHitStop(0.042);
@@ -929,6 +932,8 @@ function handleSimEvents(events: readonly SimEvent[], stateAfter: SimState): voi
             ev.superKick ? 0xff3b30 : isBlock ? 0x38bdf8 : isSpike ? 0xf97316 : 0xfacc15,
           );
         }
+        const contactNorm = ANIMATION_CONTACT_TIMES[clipName] ?? 0.38;
+        const startOffsetNorm = Math.max(0.06, contactNorm - 0.07);
         vis.animator.triggerStrike(
           clipName,
           ev.bodyPart,
@@ -936,7 +941,7 @@ function handleSimEvents(events: readonly SimEvent[], stateAfter: SimState): voi
           () => {
             // Contact-frame animation event hook
           },
-          0.06,
+          startOffsetNorm,
         );
       }
     } else if (ev.type === 'NET_CONTACT') {
@@ -1232,6 +1237,13 @@ const tmpHumanPos = new THREE.Vector3();
 const tmpDustPos = new THREE.Vector3();
 const tmpChargeProj = new THREE.Vector3();
 
+let cachedLandingKey = '';
+let cachedLandingVelX = 0;
+let cachedLandingVelY = 0;
+let cachedLandingVelZ = 0;
+let hasCachedLanding = false;
+const cachedLandingPos = new THREE.Vector3();
+
 function positionChargeBar(humanPos: THREE.Vector3 | null): void {
   if (!elChargeWrap || elChargeWrap.classList.contains('hidden')) {
     return;
@@ -1417,16 +1429,25 @@ function animate(nowMs: number): void {
 
   let landingPos: THREE.Vector3 | null = null;
   if (currState.ball.inPlay && currState.phase === 'RALLY') {
-    const pred = predictBallLanding(
-      currState.ball.pos,
-      currState.ball.vel,
-      currState.ball.spin,
-      config,
-      180,
-      currState.ball.isPowerShot,
-    );
-    tmpLandingPos.set(pred.pos.x, 0.015, pred.pos.z);
+    const b = currState.ball;
+    const nextKey = `${b.lastTouchPlayerId ?? ''}:${currState.rally.touchCount}:${b.touchedNetThisFlight ? 1 : 0}:${b.isPowerShot ? 1 : 0}`;
+    const dv =
+      Math.abs(b.vel.x - cachedLandingVelX) +
+      Math.abs(b.vel.y - cachedLandingVelY) +
+      Math.abs(b.vel.z - cachedLandingVelZ);
+    if (!hasCachedLanding || nextKey !== cachedLandingKey || dv > 0.35) {
+      const pred = predictBallLanding(b.pos, b.vel, b.spin, config, 180, b.isPowerShot);
+      cachedLandingPos.set(pred.pos.x, 0.015, pred.pos.z);
+      cachedLandingKey = nextKey;
+      cachedLandingVelX = b.vel.x;
+      cachedLandingVelY = b.vel.y;
+      cachedLandingVelZ = b.vel.z;
+      hasCachedLanding = true;
+    }
+    tmpLandingPos.copy(cachedLandingPos);
     landingPos = tmpLandingPos;
+  } else {
+    hasCachedLanding = false;
   }
 
   const humanPlayer = currState.players.find((p) => p.id === localSlotId);
@@ -1466,6 +1487,7 @@ function animate(nowMs: number): void {
     localTeam === 'A' ? 1 : -1,
     !inLanding && hasHuman,
     !isFpsMode && !aim.charging,
+    landingPos ?? (currState.ball.inPlay ? tmpBallPos : null),
   );
 
   const humanSpeedXZ = humanPlayer ? Math.hypot(humanPlayer.vel.x, humanPlayer.vel.z) : 0;

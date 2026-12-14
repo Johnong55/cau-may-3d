@@ -25,7 +25,7 @@ export const GRAPHICS_PRESETS: Readonly<Record<GraphicsPreset, GraphicsSettings>
     shadows: true,
     shadowMapSize: 512,
     minDpr: 0.75,
-    maxDpr: 1.5,
+    maxDpr: 1.25,
     trailSegments: 16,
     vfxScale: 0.8,
   },
@@ -34,7 +34,7 @@ export const GRAPHICS_PRESETS: Readonly<Record<GraphicsPreset, GraphicsSettings>
     shadows: true,
     shadowMapSize: 1024,
     minDpr: 0.9,
-    maxDpr: 2.0,
+    maxDpr: 1.5,
     trailSegments: 22,
     vfxScale: 1.0,
   },
@@ -105,7 +105,7 @@ export class AdaptiveResolutionScaler {
       this.lowLoadElapsedSec = 0;
       this.highLoadElapsedSec += dtSec;
 
-      if (this.highLoadElapsedSec >= 1.5) {
+      if (this.highLoadElapsedSec >= 0.8) {
         this.highLoadElapsedSec = 0;
         const nextDpr = Math.max(this.settings.minDpr, Number((this.currentDpr - 0.15).toFixed(2)));
         if (nextDpr < this.currentDpr - 0.005) {
