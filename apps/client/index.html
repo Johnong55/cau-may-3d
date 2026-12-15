@@ -48,6 +48,9 @@
             <button id="restart-btn" class="mute-btn" type="button" title="Restart Match">
               RESTART
             </button>
+            <button id="edit-hud-btn" class="mute-btn" type="button" title="Tùy chỉnh nút cảm ứng">
+              EDIT HUD
+            </button>
             <select id="mode-select" class="hud-select" aria-label="Match Mode">
               <option value="1v1" selected>1v1</option>
               <option value="2v2">2v2</option>
@@ -294,6 +297,18 @@
               </button>
             </div>
           </div>
+        </div>
+
+        <div id="hud-editor-bar" class="hud-editor-bar hidden">
+          <span id="hud-edit-target" class="hud-edit-target">KÉO NÚT: TRAP</span>
+          <label class="hud-scale-field">
+            <span>Cỡ</span>
+            <input id="hud-scale-slider" type="range" min="0.75" max="1.4" step="0.05" value="1" />
+            <span id="hud-scale-val">100%</span>
+          </label>
+          <button id="hud-reset-btn" class="online-secondary-btn" type="button">Mặc định</button>
+          <button id="hud-cancel-btn" class="online-secondary-btn" type="button">Hủy</button>
+          <button id="hud-save-btn" class="online-primary-btn" type="button">Lưu</button>
         </div>
 
         <pre id="debug-overlay" class="debug-overlay hidden"></pre>

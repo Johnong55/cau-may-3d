@@ -3,6 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_GAME_CONFIG } from '@caumay/sim';
 import { KeyboardMouseInput } from '../src/input/keyboardMouseInput.js';
 import {
+  DEFAULT_TOUCH_HUD_LAYOUT,
+  loadTouchHudLayout,
+  resetTouchHudLayout,
+  sanitizeControlLayout,
+  saveTouchHudLayout,
+  TOUCH_HUD_STORAGE_KEY,
+  type StorageLike,
+} from '../src/input/touchLayoutStore.js';
+import {
   computeJoystickVector,
   computeKickStickAim,
   mapScreenDragToCourtAim,
@@ -113,5 +122,47 @@ describe('touchMath', () => {
     } finally {
       (globalThis as { window?: unknown }).window = originalWindow;
     }
+  });
+
+  it('sanitizes, saves, loads, and resets custom mobile HUD layouts cleanly', () => {
+    const map = new Map<string, string>();
+    const storage: StorageLike = {
+      getItem: (k) => map.get(k) ?? null,
+      setItem: (k, v) => {
+        map.set(k, v);
+      },
+      removeItem: (k) => {
+        map.delete(k);
+      },
+    };
+
+    expect(loadTouchHudLayout(storage)).toEqual(DEFAULT_TOUCH_HUD_LAYOUT);
+
+    expect(sanitizeControlLayout({ dx: 999, dy: -999, scale: 3 })).toEqual({
+      dx: 320,
+      dy: -240,
+      scale: 1.4,
+    });
+    expect(sanitizeControlLayout({ dx: Number.NaN, scale: 0.2 })).toEqual({
+      dx: 0,
+      dy: 0,
+      scale: 0.75,
+    });
+
+    const custom = {
+      ...DEFAULT_TOUCH_HUD_LAYOUT,
+      trap: { dx: 24, dy: -16, scale: 1.2 },
+      kick: { dx: -10, dy: 8, scale: 0.9 },
+    };
+    saveTouchHudLayout(custom, storage);
+    expect(map.has(TOUCH_HUD_STORAGE_KEY)).toBe(true);
+
+    const loaded = loadTouchHudLayout(storage);
+    expect(loaded.trap).toEqual({ dx: 24, dy: -16, scale: 1.2 });
+    expect(loaded.kick).toEqual({ dx: -10, dy: 8, scale: 0.9 });
+
+    const reset = resetTouchHudLayout(storage);
+    expect(reset).toEqual(DEFAULT_TOUCH_HUD_LAYOUT);
+    expect(loadTouchHudLayout(storage)).toEqual(DEFAULT_TOUCH_HUD_LAYOUT);
   });
 });

@@ -6,6 +6,7 @@ import {
   type TeamId,
 } from '@caumay/sim';
 import { computeJoystickVector, computeKickStickAim } from './touchMath.js';
+import type { TouchControlId, TouchHudLayout } from './touchLayoutStore.js';
 
 export class TouchInputController {
   private readonly mobileControlsEl = document.getElementById('mobile-controls');
@@ -47,6 +48,7 @@ export class TouchInputController {
   private trapPressedPending = false;
   private chargeElapsedSec = 0;
   private localTeam: TeamId = 'A';
+  private editMode = false;
 
   constructor(private readonly config: GameConfig) {
     const isTouchDevice =
@@ -88,6 +90,43 @@ export class TouchInputController {
   setLocalTeam(team: TeamId): void {
     this.localTeam = team;
     this.aimZ = team === 'A' ? -3.6 : 3.6;
+  }
+
+  setEditMode(enabled: boolean): void {
+    this.editMode = enabled;
+    if (enabled) {
+      this.joyPointerId = null;
+      this.kickPointerId = null;
+      this.moveX = 0;
+      this.moveZ = 0;
+      this.actionHeld = false;
+      this.isKickAiming = false;
+      if (this.knobEl) {
+        this.knobEl.style.transform = 'translate(0px, 0px)';
+      }
+      if (this.kickKnobEl) {
+        this.kickKnobEl.style.transform = 'translate(0px, 0px)';
+      }
+      this.btnKickEl?.classList.remove('pressed', 'own-half');
+      this.btnKickEl?.style.setProperty('--charge', '0');
+    }
+  }
+
+  applyHudLayout(layout: TouchHudLayout): void {
+    const entries: ReadonlyArray<readonly [TouchControlId, HTMLElement | null]> = [
+      ['joystick', this.joystickEl],
+      ['kick', this.btnKickEl],
+      ['jump', this.btnJumpEl],
+      ['trap', this.btnTrapEl],
+      ['dive', this.btnDiveEl],
+    ];
+    for (const [id, el] of entries) {
+      if (!el) continue;
+      const item = layout[id];
+      el.style.setProperty('--hud-x', `${item.dx.toFixed(0)}px`);
+      el.style.setProperty('--hud-y', `${item.dy.toFixed(0)}px`);
+      el.style.setProperty('--hud-scale', item.scale.toFixed(2));
+    }
   }
 
   dispose(): void {
@@ -140,6 +179,9 @@ export class TouchInputController {
   };
 
   private readonly onJoyDown = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     ev.preventDefault();
     this.activateTouchUi();
     if (this.joyPointerId !== null || !this.joystickEl) {
@@ -172,6 +214,9 @@ export class TouchInputController {
   }
 
   private readonly onKickDown = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     ev.preventDefault();
     this.activateTouchUi();
     if (!this.btnKickEl) {
@@ -221,6 +266,9 @@ export class TouchInputController {
   }
 
   private readonly onJumpDown = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     ev.preventDefault();
     this.activateTouchUi();
     this.jumpPressedPending = true;
@@ -229,6 +277,9 @@ export class TouchInputController {
   };
 
   private readonly onDiveDown = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     ev.preventDefault();
     this.activateTouchUi();
     this.divePressedPending = true;
@@ -237,6 +288,9 @@ export class TouchInputController {
   };
 
   private readonly onTrapDown = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     ev.preventDefault();
     this.activateTouchUi();
     this.trapPressedPending = true;
@@ -245,6 +299,9 @@ export class TouchInputController {
   };
 
   private readonly onGlobalPointerMove = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     if (ev.pointerId === this.joyPointerId) {
       this.updateJoystick(ev.clientX, ev.clientY);
     } else if (ev.pointerId === this.kickPointerId) {
@@ -253,6 +310,9 @@ export class TouchInputController {
   };
 
   private readonly onGlobalPointerUp = (ev: PointerEvent): void => {
+    if (this.editMode) {
+      return;
+    }
     if (ev.pointerId === this.joyPointerId) {
       this.joyPointerId = null;
       this.moveX = 0;

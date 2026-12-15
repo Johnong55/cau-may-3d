@@ -347,6 +347,7 @@ body,
   justify-content: center;
   pointer-events: auto;
   touch-action: none;
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) scale(var(--hud-scale, 1));
 }
 
 .joystick-knob {
@@ -384,10 +385,11 @@ body,
   justify-content: center;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   transition: transform 60ms ease;
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) scale(var(--hud-scale, 1));
 }
 
 .touch-btn.pressed {
-  transform: scale(0.92);
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) scale(calc(var(--hud-scale, 1) * 0.92));
 }
 
 .touch-btn-dive {
@@ -403,11 +405,11 @@ body,
   background: #dc2626;
   border-color: #fde047;
   box-shadow: 0 0 18px rgba(239, 68, 68, 0.95);
-  transform: scale(1.1);
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) scale(calc(var(--hud-scale, 1) * 1.1));
 }
 
 .touch-btn-trap {
-  right: 220px;
+  right: 204px;
   bottom: 6px;
   width: 82px;
   height: 82px;
@@ -445,6 +447,7 @@ body,
   touch-action: none;
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.48);
+  transform: translate(var(--hud-x, 0px), var(--hud-y, 0px)) scale(var(--hud-scale, 1));
 }
 
 .kick-stick.pressed {
@@ -1055,4 +1058,67 @@ body,
   .landing-subtitle {
     display: none;
   }
+}
+
+.mobile-controls.editing {
+  pointer-events: auto;
+  z-index: 22;
+}
+
+.mobile-controls.editing .touch-joystick,
+.mobile-controls.editing .kick-stick,
+.mobile-controls.editing .touch-btn {
+  cursor: grab;
+  outline: 2px dashed rgba(248, 250, 252, 0.55);
+  outline-offset: 3px;
+}
+
+.mobile-controls.editing .hud-edit-selected {
+  outline: 3px solid #facc15;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.75);
+}
+
+.hud-editor-bar {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(250, 204, 21, 0.6);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+  z-index: 26;
+  max-width: calc(100vw - 24px);
+}
+
+.hud-editor-bar.hidden {
+  display: none;
+}
+
+.hud-edit-target {
+  font-size: 12px;
+  font-weight: 900;
+  color: #fde047;
+  padding-right: 4px;
+}
+
+.hud-scale-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.hud-scale-field input[type='range'] {
+  width: 96px;
+  accent-color: #38bdf8;
 }

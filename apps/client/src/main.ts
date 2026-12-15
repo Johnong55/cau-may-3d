@@ -23,6 +23,15 @@ import { GamepadInput } from './input/gamepadInput.js';
 import { triggerHaptic } from './input/haptics.js';
 import { KeyboardMouseInput } from './input/keyboardMouseInput.js';
 import { TouchInputController } from './input/touchInput.js';
+import {
+  cloneTouchHudLayout,
+  loadTouchHudLayout,
+  resetTouchHudLayout,
+  saveTouchHudLayout,
+  sanitizeControlLayout,
+  type TouchControlId,
+  type TouchHudLayout,
+} from './input/touchLayoutStore.js';
 import { OnlineGameClient } from './net/onlineClient.js';
 import { ClientNetReconciler } from './net/reconciler.js';
 import { BallEffects } from './render/ballEffects.js';
@@ -97,6 +106,20 @@ const elCamBtn = document.getElementById('cam-btn');
 const elRestartBtn = document.getElementById('restart-btn');
 const elFsBtn = document.getElementById('fs-btn');
 const elMobileFsBtn = document.getElementById('mobile-fs-btn');
+const elEditHudBtn = document.getElementById('edit-hud-btn');
+const elHudEditorBar = document.getElementById('hud-editor-bar');
+const elHudEditTarget = document.getElementById('hud-edit-target');
+const elHudScaleSlider = document.getElementById('hud-scale-slider') as HTMLInputElement | null;
+const elHudScaleVal = document.getElementById('hud-scale-val');
+const elHudSaveBtn = document.getElementById('hud-save-btn');
+const elHudResetBtn = document.getElementById('hud-reset-btn');
+const elHudCancelBtn = document.getElementById('hud-cancel-btn');
+const elMobileControls = document.getElementById('mobile-controls');
+const elTouchJoystick = document.getElementById('touch-joystick');
+const elTouchKick = document.getElementById('btn-kick');
+const elTouchJump = document.getElementById('btn-jump');
+const elTouchTrap = document.getElementById('btn-trap');
+const elTouchDive = document.getElementById('btn-dive');
 const elHomeBtn = document.getElementById('home-btn');
 const elLandingScreen = document.getElementById('landing-screen');
 const elLandingInstallBtn = document.getElementById('landing-install-btn');
@@ -722,6 +745,152 @@ const kbInput = new KeyboardMouseInput(
 );
 
 const touchInput = new TouchInputController(config);
+let touchHudLayout: TouchHudLayout = loadTouchHudLayout();
+touchInput.applyHudLayout(touchHudLayout);
+
+let hudEditing = false;
+let hudControlsWereHidden = false;
+let draftHudLayout: TouchHudLayout = cloneTouchHudLayout(touchHudLayout);
+let selectedHudControl: TouchControlId = 'trap';
+let hudDragPointerId: number | null = null;
+let hudDragStartX = 0;
+let hudDragStartY = 0;
+let hudDragOrigDx = 0;
+let hudDragOrigDy = 0;
+
+const HUD_CONTROL_ELEMENTS: ReadonlyArray<readonly [TouchControlId, string, HTMLElement | null]> = [
+  ['joystick', 'JOYSTICK', elTouchJoystick],
+  ['kick', 'KICK', elTouchKick],
+  ['jump', 'JUMP', elTouchJump],
+  ['trap', 'TRAP', elTouchTrap],
+  ['dive', 'DIVE', elTouchDive],
+];
+
+function selectHudControl(id: TouchControlId): void {
+  selectedHudControl = id;
+  for (const [ctrlId, label, el] of HUD_CONTROL_ELEMENTS) {
+    el?.classList.toggle('hud-edit-selected', ctrlId === id);
+    if (ctrlId === id && elHudEditTarget) {
+      elHudEditTarget.textContent = `KÉO NÚT: ${label}`;
+    }
+  }
+  const cur = draftHudLayout[id];
+  if (elHudScaleSlider) {
+    elHudScaleSlider.value = cur.scale.toFixed(2);
+  }
+  if (elHudScaleVal) {
+    elHudScaleVal.textContent = `${Math.round(cur.scale * 100)}%`;
+  }
+}
+
+function setHudEditMode(enabled: boolean): void {
+  hudEditing = enabled;
+  hudDragPointerId = null;
+  touchInput.setEditMode(enabled);
+  elMobileControls?.classList.toggle('editing', enabled);
+  elHudEditorBar?.classList.toggle('hidden', !enabled);
+
+  if (enabled) {
+    hudControlsWereHidden = elMobileControls?.classList.contains('hidden') ?? false;
+    elMobileControls?.classList.remove('hidden');
+    draftHudLayout = cloneTouchHudLayout(touchHudLayout);
+    touchInput.applyHudLayout(draftHudLayout);
+    selectHudControl('trap');
+  } else {
+    for (const [, , el] of HUD_CONTROL_ELEMENTS) {
+      el?.classList.remove('hud-edit-selected');
+    }
+    if (hudControlsWereHidden && !touchInput.isActive()) {
+      elMobileControls?.classList.add('hidden');
+    }
+  }
+}
+
+elEditHudBtn?.addEventListener('click', () => {
+  setHudEditMode(!hudEditing);
+  closeCompactMenu();
+});
+
+for (const [ctrlId, , el] of HUD_CONTROL_ELEMENTS) {
+  el?.addEventListener('pointerdown', (ev) => {
+    if (!hudEditing) {
+      return;
+    }
+    ev.preventDefault();
+    ev.stopPropagation();
+    selectHudControl(ctrlId);
+    hudDragPointerId = ev.pointerId;
+    hudDragStartX = ev.clientX;
+    hudDragStartY = ev.clientY;
+    hudDragOrigDx = draftHudLayout[ctrlId].dx;
+    hudDragOrigDy = draftHudLayout[ctrlId].dy;
+  });
+}
+
+window.addEventListener('pointermove', (ev) => {
+  if (!hudEditing || ev.pointerId !== hudDragPointerId) {
+    return;
+  }
+  const cur = draftHudLayout[selectedHudControl];
+  draftHudLayout[selectedHudControl] = sanitizeControlLayout({
+    dx: hudDragOrigDx + (ev.clientX - hudDragStartX),
+    dy: hudDragOrigDy + (ev.clientY - hudDragStartY),
+    scale: cur.scale,
+  });
+  touchInput.applyHudLayout(draftHudLayout);
+});
+
+window.addEventListener('pointerup', (ev) => {
+  if (ev.pointerId === hudDragPointerId) {
+    hudDragPointerId = null;
+  }
+});
+
+window.addEventListener('pointercancel', (ev) => {
+  if (ev.pointerId === hudDragPointerId) {
+    hudDragPointerId = null;
+  }
+});
+
+elHudScaleSlider?.addEventListener('input', () => {
+  if (!hudEditing) {
+    return;
+  }
+  const val = Number.parseFloat(elHudScaleSlider.value);
+  const cur = draftHudLayout[selectedHudControl];
+  draftHudLayout[selectedHudControl] = sanitizeControlLayout({
+    dx: cur.dx,
+    dy: cur.dy,
+    scale: val,
+  });
+  if (elHudScaleVal) {
+    elHudScaleVal.textContent = `${Math.round(draftHudLayout[selectedHudControl].scale * 100)}%`;
+  }
+  touchInput.applyHudLayout(draftHudLayout);
+});
+
+elHudSaveBtn?.addEventListener('click', () => {
+  touchHudLayout = saveTouchHudLayout(draftHudLayout);
+  touchInput.applyHudLayout(touchHudLayout);
+  setHudEditMode(false);
+  bannerText = 'ĐÃ LƯU BỐ CỤC NÚT CẢM ỨNG!';
+  bannerTimerSec = 1.8;
+});
+
+elHudResetBtn?.addEventListener('click', () => {
+  draftHudLayout = resetTouchHudLayout();
+  touchHudLayout = cloneTouchHudLayout(draftHudLayout);
+  touchInput.applyHudLayout(draftHudLayout);
+  selectHudControl(selectedHudControl);
+  bannerText = 'ĐÃ ĐẶT LẠI VỊ TRÍ NÚT MẶC ĐỊNH';
+  bannerTimerSec = 1.6;
+});
+
+elHudCancelBtn?.addEventListener('click', () => {
+  touchInput.applyHudLayout(touchHudLayout);
+  setHudEditMode(false);
+});
+
 const gamepadInput = new GamepadInput();
 const netReconciler = new ClientNetReconciler();
 let localTeam: 'A' | 'B' = 'A';

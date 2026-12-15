@@ -73,7 +73,6 @@ export class BallEffects {
   readonly mesh: THREE.Mesh;
   readonly shadow: THREE.Mesh;
   readonly landingRing: THREE.Mesh;
-  readonly dropLine: THREE.Mesh;
   readonly strikeHalo: THREE.Mesh;
   readonly trailMesh: THREE.Mesh;
 
@@ -81,7 +80,6 @@ export class BallEffects {
   private readonly trailPositions = new Float32Array(TRAIL_POINTS * 2 * 3);
   private readonly trailMat: THREE.MeshBasicMaterial;
   private readonly landingRingMat: THREE.MeshBasicMaterial;
-  private readonly dropLineMat: THREE.MeshBasicMaterial;
   private readonly strikeHaloMat: THREE.MeshBasicMaterial;
   private readonly ballMat: THREE.MeshStandardMaterial;
   private activeTrailPoints = TRAIL_POINTS;
@@ -170,17 +168,6 @@ export class BallEffects {
     dotMesh.position.y = 0.002;
     this.landingRing.add(dotMesh);
     this.group.add(this.landingRing);
-
-    const dropGeo = new THREE.CylinderGeometry(0.012, 0.012, 1, 6);
-    this.dropLineMat = new THREE.MeshBasicMaterial({
-      color: 0xfef08a,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
-    this.dropLine = new THREE.Mesh(dropGeo, this.dropLineMat);
-    this.dropLine.visible = false;
-    this.group.add(this.dropLine);
 
     const haloGeo = new THREE.RingGeometry(visualR * 1.55, visualR * 2.15, 28);
     this.strikeHaloMat = new THREE.MeshBasicMaterial({
@@ -291,25 +278,6 @@ export class BallEffects {
     this.squashSy = sp.value;
     this.squashVel = sp.vel;
     applyVolumeSquash(this.ballPivot, this.squashSy);
-
-    // Vertical height drop-line from ball to ground shadow for depth readability
-    if (inPlay && pos.y > 0.35) {
-      this.dropLine.visible = true;
-      this.dropLine.position.set(pos.x, pos.y * 0.5, pos.z);
-      this.dropLine.scale.set(1, Math.max(0.05, pos.y), 1);
-      if (strikeReadiness === 'volley') {
-        this.dropLineMat.color.setHex(0xfacc15);
-        this.dropLineMat.opacity = 0.55;
-      } else if (strikeReadiness === 'ready') {
-        this.dropLineMat.color.setHex(0x22d3ee);
-        this.dropLineMat.opacity = 0.45;
-      } else {
-        this.dropLineMat.color.setHex(0xfef08a);
-        this.dropLineMat.opacity = 0.24;
-      }
-    } else {
-      this.dropLine.visible = false;
-    }
 
     // Ground contact shadow
     this.shadow.position.set(pos.x, 0.01, pos.z);
