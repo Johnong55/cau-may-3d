@@ -5,6 +5,8 @@ import {
   type MatchMode,
   type PlayerInput,
   type RoomPlayerMeta,
+  type RoomProposal,
+  type RoomProposalKind,
   type ServerToClientMessage,
   type SimEvent,
   type SimState,
@@ -32,6 +34,14 @@ export interface OnlineClientCallbacks {
     readonly playersMeta: readonly RoomPlayerMeta[];
   }) => void;
   readonly onError?: (message: string) => void;
+  readonly onMatchChangeProposed?: (proposal: RoomProposal) => void;
+  readonly onMatchChangeResolved?: (res: {
+    readonly proposalId: string;
+    readonly accepted: boolean;
+    readonly kind: RoomProposalKind;
+    readonly mode: MatchMode;
+    readonly reason?: string | undefined;
+  }) => void;
 }
 
 export class OnlineGameClient {
@@ -152,6 +162,10 @@ export class OnlineGameClient {
       } else if (msg.type === 'pong') {
         const rtt = Math.max(1, Date.now() - msg.clientTimeMs);
         this.pingMs = this.pingMs === 0 ? rtt : Math.round(this.pingMs * 0.65 + rtt * 0.35);
+      } else if (msg.type === 'match_change_proposed') {
+        this.callbacks.onMatchChangeProposed?.(msg.proposal);
+      } else if (msg.type === 'match_change_resolved') {
+        this.callbacks.onMatchChangeResolved?.(msg);
       } else if (msg.type === 'error') {
         this.callbacks.onError?.(msg.message);
         if (this.status === 'connecting') {
@@ -209,6 +223,14 @@ export class OnlineGameClient {
 
   sendInput(input: PlayerInput, clientRenderTick: number): void {
     this.send({ type: 'input', input, clientRenderTick });
+  }
+
+  proposeMatchChange(kind: RoomProposalKind, mode: MatchMode): void {
+    this.send({ type: 'propose_match_change', kind, mode });
+  }
+
+  respondMatchChange(proposalId: string, accept: boolean): void {
+    this.send({ type: 'respond_match_change', proposalId, accept });
   }
 
   disconnect(): void {

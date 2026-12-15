@@ -1,6 +1,18 @@
 import type { BotDifficulty } from '../config/gameConfig.js';
 import type { MatchMode, PlayerInput, SimEvent, SimState, TeamId } from '../types.js';
 
+export type RoomProposalKind = 'restart' | 'change_mode';
+
+export interface RoomProposal {
+  readonly proposalId: string;
+  readonly kind: RoomProposalKind;
+  readonly mode: MatchMode;
+  readonly requestedByPlayerId: string;
+  readonly requestedByTeam: TeamId;
+  readonly acceptedBy: readonly string[];
+  readonly requiredPlayerIds: readonly string[];
+}
+
 export interface RoomPlayerMeta {
   readonly playerId: string;
   readonly team: TeamId;
@@ -38,6 +50,16 @@ export type ClientToServerMessage =
       readonly clientTimeMs: number;
     }
   | {
+      readonly type: 'propose_match_change';
+      readonly kind: RoomProposalKind;
+      readonly mode: MatchMode;
+    }
+  | {
+      readonly type: 'respond_match_change';
+      readonly proposalId: string;
+      readonly accept: boolean;
+    }
+  | {
       readonly type: 'leave_room';
     };
 
@@ -70,6 +92,18 @@ export type ServerToClientMessage =
       readonly type: 'pong';
       readonly clientTimeMs: number;
       readonly serverTimeMs: number;
+    }
+  | {
+      readonly type: 'match_change_proposed';
+      readonly proposal: RoomProposal;
+    }
+  | {
+      readonly type: 'match_change_resolved';
+      readonly proposalId: string;
+      readonly accepted: boolean;
+      readonly kind: RoomProposalKind;
+      readonly mode: MatchMode;
+      readonly reason?: string | undefined;
     }
   | {
       readonly type: 'error';

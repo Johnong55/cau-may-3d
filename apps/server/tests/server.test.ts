@@ -284,4 +284,106 @@ describe('Server M5 authoritative multiplayer & validation', () => {
     expect(vec3(0, 0, 0)).toEqual(ZERO_VEC3);
     room.dispose();
   });
+
+  it('requires opponent consensus for online mode change / restart without disconnecting and preserves input edges', async () => {
+    const room = new GameRoom({
+      roomCode: 'EDGE01',
+      mode: '1v1',
+      isPublic: false,
+      seed: 12,
+      autoStartLoop: false,
+    });
+    const fakeSock = { readyState: 1 } as unknown as WebSocket;
+    room.joinSeat(fakeSock);
+    // Packet 1 carries actionPressed, packet 2 in same tick carries actionReleased -> both edges preserved
+    room.handleClientInput(
+      fakeSock,
+      { ...createEmptyInput(1, 1), actionPressed: true, actionHeld: true },
+      0,
+    );
+    room.handleClientInput(
+      fakeSock,
+      { ...createEmptyInput(1, 2), actionReleased: true, actionHeld: false, actionCharge: 0.78 },
+      0,
+    );
+    const events = room.stepOnce();
+    expect(events.some((e) => e.type === 'SERVE_TOSSED')).toBe(true);
+    room.dispose();
+
+    instance = createServer({ autoStartLoops: false });
+    const port = await instance.listen(0);
+    const wsUrl = `ws://localhost:${port}`;
+
+    const host = await connectClient(wsUrl);
+    const guest = await connectClient(wsUrl);
+    openClients.push(host.ws, guest.ws);
+
+    host.ws.send(JSON.stringify({ type: 'create_room', mode: '1v1', difficulty: 'medium' }));
+    const hostJoined = await host.waitFor((m) => m.type === 'room_joined');
+    expect(hostJoined.type).toBe('room_joined');
+    if (hostJoined.type !== 'room_joined') return;
+
+    guest.ws.send(JSON.stringify({ type: 'join_room', roomCode: hostJoined.roomCode }));
+    const guestJoined = await guest.waitFor((m) => m.type === 'room_joined');
+    expect(guestJoined.type).toBe('room_joined');
+
+    // Host proposes changing mode to 3v3
+    host.ws.send(
+      JSON.stringify({ type: 'propose_match_change', kind: 'change_mode', mode: '3v3' }),
+    );
+    const proposed = await guest.waitFor((m) => m.type === 'match_change_proposed');
+    expect(proposed.type).toBe('match_change_proposed');
+    if (proposed.type !== 'match_change_proposed') return;
+    expect(proposed.proposal.mode).toBe('3v3');
+
+    // Guest declines -> room stays 1v1
+    guest.ws.send(
+      JSON.stringify({
+        type: 'respond_match_change',
+        proposalId: proposed.proposal.proposalId,
+        accept: false,
+      }),
+    );
+    const declined = await host.waitFor(
+      (m) => m.type === 'match_change_resolved' && m.proposalId === proposed.proposal.proposalId,
+    );
+    expect(declined.type).toBe('match_change_resolved');
+    if (declined.type === 'match_change_resolved') {
+      expect(declined.accepted).toBe(false);
+    }
+
+    // Host proposes again -> Guest accepts -> both stay in same room, switched to 3v3 & reset
+    host.ws.send(
+      JSON.stringify({ type: 'propose_match_change', kind: 'change_mode', mode: '3v3' }),
+    );
+    const proposed2 = await guest.waitFor(
+      (m) =>
+        m.type === 'match_change_proposed' &&
+        m.proposal.proposalId !== proposed.proposal.proposalId,
+    );
+    expect(proposed2.type).toBe('match_change_proposed');
+    if (proposed2.type !== 'match_change_proposed') return;
+
+    guest.ws.send(
+      JSON.stringify({
+        type: 'respond_match_change',
+        proposalId: proposed2.proposal.proposalId,
+        accept: true,
+      }),
+    );
+    const acceptedHost = await host.waitFor(
+      (m) => m.type === 'match_change_resolved' && m.proposalId === proposed2.proposal.proposalId,
+    );
+    const rejoinedGuest = await guest.waitFor((m) => m.type === 'room_joined' && m.mode === '3v3');
+    expect(acceptedHost.type).toBe('match_change_resolved');
+    if (acceptedHost.type === 'match_change_resolved') {
+      expect(acceptedHost.accepted).toBe(true);
+      expect(acceptedHost.mode).toBe('3v3');
+    }
+    expect(rejoinedGuest.type).toBe('room_joined');
+    if (rejoinedGuest.type === 'room_joined') {
+      expect(rejoinedGuest.roomCode).toBe(hostJoined.roomCode);
+      expect(rejoinedGuest.snapshot.players).toHaveLength(6);
+    }
+  });
 });

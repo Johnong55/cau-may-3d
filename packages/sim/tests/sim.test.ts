@@ -338,4 +338,62 @@ describe('Simulation skeleton', () => {
       true,
     );
   });
+
+  it('clears ignoreNextRelease when actionHeld drops without a release packet so iOS serve kicks work', () => {
+    let state = createInitialSimState({ seed: 222, mode: '1v1' });
+
+    // Tick 1: touchstart holds action to toss serve (sets ignoreNextRelease = true)
+    state = stepSimulation(
+      state,
+      {
+        A_tekong: { ...createEmptyInput(1, 1), actionPressed: true, actionHeld: true },
+      },
+      DEFAULT_GAME_CONFIG,
+    ).state;
+    expect(state.phase).toBe('SERVE_TOSS');
+    expect(state.players[0]?.ignoreNextRelease).toBe(true);
+
+    // Simulate iOS dropping pointerup so actionHeld becomes false without actionReleased=true
+    for (let t = 2; t <= 16; t++) {
+      state = stepSimulation(
+        state,
+        { A_tekong: { ...createEmptyInput(t, t), actionHeld: false } },
+        DEFAULT_GAME_CONFIG,
+      ).state;
+    }
+    expect(state.players[0]?.ignoreNextRelease).toBe(false);
+
+    // User taps again to kick the tossed ball -> must connect and transition to RALLY!
+    const kickStep = stepSimulation(
+      state,
+      {
+        A_tekong: {
+          ...createEmptyInput(17, 17),
+          aimX: 0,
+          aimZ: -3.5,
+          actionPressed: true,
+          actionHeld: true,
+        },
+      },
+      DEFAULT_GAME_CONFIG,
+    );
+    const hitDuringHeldOrRelease = kickStep.events.some((e) => e.type === 'BALL_HIT')
+      ? kickStep
+      : stepSimulation(
+          kickStep.state,
+          {
+            A_tekong: {
+              ...createEmptyInput(18, 18),
+              aimX: 0,
+              aimZ: -3.5,
+              actionReleased: true,
+              actionHeld: false,
+            },
+          },
+          DEFAULT_GAME_CONFIG,
+        );
+
+    expect(hitDuringHeldOrRelease.events.some((e) => e.type === 'BALL_HIT')).toBe(true);
+    expect(hitDuringHeldOrRelease.state.phase).toBe('RALLY');
+  });
 });

@@ -363,10 +363,10 @@ function stepPlayer(
 
   let ignoreNextRelease = player.ignoreNextRelease;
   const effectiveRelease = !ignoreNextRelease && input.actionReleased;
-  if (ignoreNextRelease && input.actionReleased) {
-    ignoreNextRelease = false;
-  } else if (ignoreNextRelease && input.actionPressed && !input.actionHeld) {
-    ignoreNextRelease = false;
+  if (ignoreNextRelease) {
+    if (input.actionReleased || !input.actionHeld || input.actionPressed) {
+      ignoreNextRelease = false;
+    }
   }
 
   let swingBufferTicks = Math.max(0, player.swingBufferTicks - 1);
@@ -756,11 +756,19 @@ export function stepSimulation(
         ball.pos.y < 0.48 &&
         ball.vel.y < -0.8 &&
         ball.lastTouchPlayerId !== player.id;
+      const isUrgentServeSave =
+        phase === 'SERVE_TOSS' &&
+        player.id === rally.serveTossPlayerId &&
+        input.actionPressed &&
+        !wasIgnoringRelease &&
+        ball.pos.y < 1.05 &&
+        ball.vel.y < -0.4;
       const freshTrigger =
         (input.actionPressed && !input.actionHeld) ||
         (!wasIgnoringRelease && input.actionReleased) ||
         input.trapPressed ||
-        isUrgentFloorRescue;
+        isUrgentFloorRescue ||
+        isUrgentServeSave;
       const wantsHit = freshTrigger || player.swingBufferTicks > 0 || isAutoDiveSave;
       if (!wantsHit) {
         continue;

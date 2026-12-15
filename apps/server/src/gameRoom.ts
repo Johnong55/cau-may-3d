@@ -14,6 +14,8 @@ import {
   type MatchMode,
   type PlayerInput,
   type RoomPlayerMeta,
+  type RoomProposal,
+  type RoomProposalKind,
   type ServerToClientMessage,
   type SimEvent,
   type SimState,
@@ -38,6 +40,16 @@ interface BallHistoryEntry {
   readonly ball: BallState;
 }
 
+interface ActiveProposal {
+  readonly proposalId: string;
+  readonly kind: RoomProposalKind;
+  readonly mode: MatchMode;
+  readonly requestedByPlayerId: string;
+  readonly requestedByTeam: TeamId;
+  readonly acceptedBy: Set<string>;
+  readonly requiredPlayerIds: string[];
+}
+
 const SEAT_ASSIGNMENT_ORDER = [
   'A_tekong',
   'B_tekong',
@@ -60,12 +72,15 @@ export interface GameRoomOptions {
 
 export class GameRoom {
   readonly roomCode: string;
-  readonly mode: MatchMode;
+  mode: MatchMode;
   readonly isPublic: boolean;
   readonly config: GameConfig;
 
   private state: SimState;
-  private readonly botPolicy: RuleBasedBotPolicy;
+  private botPolicy: RuleBasedBotPolicy;
+  private readonly botDifficulty: BotDifficulty;
+  private matchSeed: number;
+  private activeProposal: ActiveProposal | null = null;
   private readonly seats = new Map<string, SeatState>();
   private readonly socketToPlayerId = new Map<WebSocket, string>();
   private readonly ballHistory: BallHistoryEntry[] = [];
@@ -86,11 +101,15 @@ export class GameRoom {
     this.config = options.config ?? DEFAULT_GAME_CONFIG;
     this.onEmpty = options.onEmpty;
 
-    const seed = options.seed ?? Math.floor(Date.now() % 1_000_000) + 1;
-    const botDifficulty = options.botDifficulty ?? 'medium';
+    this.matchSeed = options.seed ?? Math.floor(Date.now() % 1_000_000) + 1;
+    this.botDifficulty = options.botDifficulty ?? 'medium';
 
-    this.state = createInitialSimState({ seed, mode: this.mode, config: this.config });
-    this.botPolicy = new RuleBasedBotPolicy(botDifficulty, seed + 77);
+    this.state = createInitialSimState({
+      seed: this.matchSeed,
+      mode: this.mode,
+      config: this.config,
+    });
+    this.botPolicy = new RuleBasedBotPolicy(this.botDifficulty, this.matchSeed + 77);
     this.maxLagCompTicks = Math.max(
       1,
       Math.floor(
@@ -221,6 +240,7 @@ export class GameRoom {
       seat.latestInput = null;
       seat.disconnectDeadlineMs = nowMs + this.config.netcode.reconnectGraceSec * 1000;
     }
+    this.cancelProposalIfAffected(playerId, 'Player disconnected');
   }
 
   leaveSeat(socket: WebSocket): void {
@@ -236,8 +256,230 @@ export class GameRoom {
       seat.disconnectDeadlineMs = null;
       seat.latestInput = null;
     }
+    this.cancelProposalIfAffected(playerId, 'Player left');
     if (!this.hasActiveOrGraceHumans()) {
       this.onEmpty?.(this.roomCode);
+    }
+  }
+
+  private cancelProposalIfAffected(playerId: string, reason: string): void {
+    if (!this.activeProposal) {
+      return;
+    }
+    if (
+      this.activeProposal.requestedByPlayerId === playerId ||
+      this.activeProposal.requiredPlayerIds.includes(playerId)
+    ) {
+      const p = this.activeProposal;
+      this.activeProposal = null;
+      this.broadcast({
+        type: 'match_change_resolved',
+        proposalId: p.proposalId,
+        accepted: false,
+        kind: p.kind,
+        mode: p.mode,
+        reason,
+      });
+    }
+  }
+
+  proposeMatchChange(socket: WebSocket, kind: RoomProposalKind, targetMode: MatchMode): void {
+    const requesterId = this.socketToPlayerId.get(socket);
+    if (!requesterId) {
+      return;
+    }
+    const requesterSeat = this.seats.get(requesterId);
+    if (!requesterSeat) {
+      return;
+    }
+
+    const connectedSeats = Array.from(this.seats.values()).filter(
+      (s) => s.socket !== null && s.socket.readyState === 1,
+    );
+    const proposalId = randomUUID();
+    if (connectedSeats.length <= 1) {
+      this.activeProposal = null;
+      this.applyMatchReset(targetMode, kind, proposalId);
+      return;
+    }
+
+    const acceptedBy = new Set<string>([requesterId]);
+    const requiredPlayerIds = connectedSeats.map((s) => s.playerId);
+    this.activeProposal = {
+      proposalId,
+      kind,
+      mode: targetMode,
+      requestedByPlayerId: requesterId,
+      requestedByTeam: requesterSeat.team,
+      acceptedBy,
+      requiredPlayerIds,
+    };
+
+    const payload: RoomProposal = {
+      proposalId,
+      kind,
+      mode: targetMode,
+      requestedByPlayerId: requesterId,
+      requestedByTeam: requesterSeat.team,
+      acceptedBy: Array.from(acceptedBy),
+      requiredPlayerIds,
+    };
+    this.broadcast({
+      type: 'match_change_proposed',
+      proposal: payload,
+    });
+  }
+
+  respondMatchChange(socket: WebSocket, proposalId: string, accept: boolean): void {
+    const responderId = this.socketToPlayerId.get(socket);
+    if (!responderId || !this.activeProposal || this.activeProposal.proposalId !== proposalId) {
+      return;
+    }
+
+    const proposal = this.activeProposal;
+    if (!accept) {
+      this.activeProposal = null;
+      this.broadcast({
+        type: 'match_change_resolved',
+        proposalId: proposal.proposalId,
+        accepted: false,
+        kind: proposal.kind,
+        mode: proposal.mode,
+        reason: 'Request declined',
+      });
+      return;
+    }
+
+    proposal.acceptedBy.add(responderId);
+    const allAccepted = proposal.requiredPlayerIds.every((id) => {
+      const seat = this.seats.get(id);
+      return !seat?.socket || seat.socket.readyState !== 1 || proposal.acceptedBy.has(id);
+    });
+    if (allAccepted) {
+      this.activeProposal = null;
+      this.applyMatchReset(proposal.mode, proposal.kind, proposal.proposalId);
+    }
+  }
+
+  private applyMatchReset(nextMode: MatchMode, kind: RoomProposalKind, proposalId: string): void {
+    const existingHumans: Array<{
+      readonly team: TeamId;
+      readonly socket: WebSocket;
+      readonly reconnectToken: string;
+    }> = [];
+    for (const playerId of SEAT_ASSIGNMENT_ORDER) {
+      const seat = this.seats.get(playerId);
+      if (seat && seat.socket && seat.socket.readyState === 1) {
+        existingHumans.push({
+          team: seat.team,
+          socket: seat.socket,
+          reconnectToken: seat.reconnectToken ?? randomUUID(),
+        });
+      }
+    }
+
+    this.matchSeed += 1;
+    this.mode = nextMode;
+    this.state = createInitialSimState({
+      seed: this.matchSeed,
+      mode: nextMode,
+      config: this.config,
+    });
+    this.botPolicy = new RuleBasedBotPolicy(this.botDifficulty, this.matchSeed + 77);
+    this.ballHistory.length = 0;
+    this.ticksSinceSnapshot = 0;
+    this.seats.clear();
+    this.socketToPlayerId.clear();
+
+    for (const p of this.state.players) {
+      this.seats.set(p.id, {
+        playerId: p.id,
+        team: p.team,
+        socket: null,
+        reconnectToken: null,
+        disconnectDeadlineMs: null,
+        lastAcceptedSeq: -1,
+        latestInput: null,
+        latestRenderTick: null,
+        rateLimiter: new InputRateLimiter(this.config.netcode.maxInputsPerSecond),
+      });
+    }
+
+    const assignedSockets: Array<{
+      readonly socket: WebSocket;
+      readonly playerId: string;
+      readonly team: TeamId;
+      readonly reconnectToken: string;
+    }> = [];
+
+    for (const human of existingHumans) {
+      let chosenSeat: SeatState | undefined;
+      for (const id of SEAT_ASSIGNMENT_ORDER) {
+        const s = this.seats.get(id);
+        if (s && !s.socket && s.team === human.team) {
+          chosenSeat = s;
+          break;
+        }
+      }
+      if (!chosenSeat) {
+        for (const id of SEAT_ASSIGNMENT_ORDER) {
+          const s = this.seats.get(id);
+          if (s && !s.socket) {
+            chosenSeat = s;
+            break;
+          }
+        }
+      }
+      if (chosenSeat) {
+        chosenSeat.socket = human.socket;
+        chosenSeat.reconnectToken = human.reconnectToken;
+        this.socketToPlayerId.set(human.socket, chosenSeat.playerId);
+        assignedSockets.push({
+          socket: human.socket,
+          playerId: chosenSeat.playerId,
+          team: chosenSeat.team,
+          reconnectToken: human.reconnectToken,
+        });
+      }
+    }
+
+    this.recordBallHistory(this.state.tick, this.state.ball);
+
+    const resolvedMsg: ServerToClientMessage = {
+      type: 'match_change_resolved',
+      proposalId,
+      accepted: true,
+      kind,
+      mode: this.mode,
+    };
+    const playersMeta = this.getPlayersMeta();
+    for (const entry of assignedSockets) {
+      this.sendToSocket(entry.socket, resolvedMsg);
+      this.sendToSocket(entry.socket, {
+        type: 'room_joined',
+        roomCode: this.roomCode,
+        slotPlayerId: entry.playerId,
+        team: entry.team,
+        mode: this.mode,
+        reconnectToken: entry.reconnectToken,
+        snapshot: this.state,
+        playersMeta,
+      });
+    }
+  }
+
+  private sendToSocket(socket: WebSocket, msg: ServerToClientMessage): void {
+    if (socket.readyState === 1) {
+      socket.send(JSON.stringify(msg));
+    }
+  }
+
+  private broadcast(msg: ServerToClientMessage): void {
+    const raw = JSON.stringify(msg);
+    for (const seat of this.seats.values()) {
+      if (seat.socket && seat.socket.readyState === 1) {
+        seat.socket.send(raw);
+      }
     }
   }
 
@@ -264,8 +506,21 @@ export class GameRoom {
       return { accepted: false, reason: parsed.reason };
     }
 
+    const prev = seat.latestInput;
     seat.lastAcceptedSeq = parsed.input.seq;
-    seat.latestInput = parsed.input;
+    seat.latestInput = prev
+      ? {
+          ...parsed.input,
+          actionPressed: prev.actionPressed || parsed.input.actionPressed,
+          actionReleased: prev.actionReleased || parsed.input.actionReleased,
+          jumpPressed: prev.jumpPressed || parsed.input.jumpPressed,
+          divePressed: prev.divePressed || parsed.input.divePressed,
+          trapPressed: prev.trapPressed || parsed.input.trapPressed,
+          actionCharge: prev.actionReleased
+            ? Math.max(prev.actionCharge, parsed.input.actionCharge)
+            : parsed.input.actionCharge,
+        }
+      : parsed.input;
     seat.latestRenderTick =
       typeof clientRenderTick === 'number' && Number.isFinite(clientRenderTick)
         ? Math.trunc(clientRenderTick)

@@ -34,7 +34,11 @@ import {
   type LoadedCharacterVisual,
 } from './render/character/characterLoader.js';
 import { createCourtGroup } from './render/courtMesh.js';
-import { createAimReticle, createLocalPlayerMarker } from './render/entityMeshes.js';
+import {
+  createAimReticle,
+  createLocalPlayerMarker,
+  createServeGuideVisual,
+} from './render/entityMeshes.js';
 import { AdaptiveResolutionScaler, type GraphicsPreset } from './render/performanceManager.js';
 import { TEAM_A_PALETTE, TEAM_B_PALETTE } from './render/toonMaterials.js';
 import { InstancedVfxSystem } from './render/vfxSystem.js';
@@ -78,6 +82,15 @@ const elOnlineRoomInfo = document.getElementById('online-room-info');
 const elOnlineRoomBadge = document.getElementById('online-room-badge');
 const elOnlineCopyBtn = document.getElementById('online-copy-btn');
 const elOnlineLeaveBtn = document.getElementById('online-leave-btn');
+const elProposalModal = document.getElementById('proposal-modal');
+const elProposalTitle = document.getElementById('proposal-title');
+const elProposalDesc = document.getElementById('proposal-desc');
+const elProposalAcceptBtn = document.getElementById(
+  'proposal-accept-btn',
+) as HTMLButtonElement | null;
+const elProposalDeclineBtn = document.getElementById(
+  'proposal-decline-btn',
+) as HTMLButtonElement | null;
 const elDebugOverlay = document.getElementById('debug-overlay');
 const elMuteBtn = document.getElementById('mute-btn');
 const elCamBtn = document.getElementById('cam-btn');
@@ -245,6 +258,9 @@ scene.add(aimReticle.group);
 
 const localPlayerMarker = createLocalPlayerMarker();
 scene.add(localPlayerMarker.group);
+
+const serveGuide = createServeGuideVisual(config);
+scene.add(serveGuide.line);
 
 const sound = new SoundEngine();
 
@@ -458,8 +474,15 @@ function restartMatch(): void {
 elModeSelect?.addEventListener('change', () => {
   const val = elModeSelect.value as MatchMode;
   if (val === '1v1' || val === '2v2' || val === '3v3') {
-    currentMode = val;
-    restartMatch();
+    if (onlineClient.isInRoom()) {
+      elModeSelect.value = currentMode;
+      if (val !== currentMode) {
+        onlineClient.proposeMatchChange('change_mode', val);
+      }
+    } else {
+      currentMode = val;
+      restartMatch();
+    }
   }
   elModeSelect.blur();
   closeCompactMenu();
@@ -467,8 +490,14 @@ elModeSelect?.addEventListener('change', () => {
 
 elDiffSelect?.addEventListener('change', () => {
   const val = elDiffSelect.value as BotDifficulty | 'adaptive';
-  botSetting = val;
-  restartMatch();
+  if (onlineClient.isInRoom()) {
+    elDiffSelect.value = botSetting;
+    bannerText = 'ONLINE MATCH — KHÔNG THỂ ĐỔI ĐỘ KHÓ BOT';
+    bannerTimerSec = 1.6;
+  } else {
+    botSetting = val;
+    restartMatch();
+  }
   elDiffSelect.blur();
   closeCompactMenu();
 });
@@ -487,7 +516,11 @@ elMuteBtn?.addEventListener('click', () => {
 });
 
 elRestartBtn?.addEventListener('click', () => {
-  restartMatch();
+  if (onlineClient.isInRoom()) {
+    onlineClient.proposeMatchChange('restart', currentMode);
+  } else {
+    restartMatch();
+  }
   closeCompactMenu();
 });
 
@@ -721,6 +754,13 @@ function syncTeamScoreLabels(isOnline: boolean): void {
   if (elTeamNameB) elTeamNameB.textContent = localTeam === 'B' ? `${playerTag} (B)` : 'OPP (B)';
 }
 
+let activeProposalId: string | null = null;
+
+function hideProposalModal(): void {
+  activeProposalId = null;
+  elProposalModal?.classList.add('hidden');
+}
+
 const onlineClient = new OnlineGameClient({
   onStatusChange(status, message) {
     const isOnline = status === 'in_room';
@@ -735,12 +775,18 @@ const onlineClient = new OnlineGameClient({
       elOnlineRoomBadge.textContent = `ROOM: ${onlineClient.getRoomCode()} (${onlineClient.getTeam()})`;
     }
     if (status === 'offline') {
+      hideProposalModal();
       setLocalControlledTeam('A');
       syncTeamScoreLabels(false);
       elOnlinePill?.classList.add('hidden');
     }
   },
   onRoomJoined(msg) {
+    hideProposalModal();
+    currentMode = msg.mode;
+    if (elModeSelect) {
+      elModeSelect.value = msg.mode;
+    }
     lastOnlineEventTick = msg.snapshot.tick;
     setLocalControlledTeam(msg.team);
     syncTeamScoreLabels(true);
@@ -753,9 +799,45 @@ const onlineClient = new OnlineGameClient({
     );
     ballEffects.setSuperShot(msg.snapshot.ball.isPowerShot);
     syncPlayerVisuals(msg.snapshot);
-    bannerText = `ROOM ${msg.roomCode} — YOU ARE TEAM ${msg.team}`;
+    bannerText = `ROOM ${msg.roomCode} (${msg.mode.toUpperCase()}) — TEAM ${msg.team}`;
     bannerTimerSec = 2.0;
     elOnlineModal?.classList.add('hidden');
+  },
+  onMatchChangeProposed(proposal) {
+    activeProposalId = proposal.proposalId;
+    const isRequester = proposal.requestedByPlayerId === onlineClient.getSlotPlayerId();
+    const actionLabel =
+      proposal.kind === 'change_mode'
+        ? `Đổi sang chế độ ${proposal.mode.toUpperCase()} & đấu lại`
+        : `Đấu lại trận (${proposal.mode.toUpperCase()})`;
+    if (elProposalTitle) {
+      elProposalTitle.textContent = isRequester ? 'ĐANG CHỜ ĐỐI THỦ...' : 'ĐỀ NGHỊ TRẬN ĐẤU MỚI';
+    }
+    if (elProposalDesc) {
+      elProposalDesc.textContent = isRequester
+        ? `Bạn đã gửi yêu cầu: ${actionLabel}. Đang chờ đối thủ xác nhận...`
+        : `Team ${proposal.requestedByTeam} muốn: ${actionLabel}. Bạn có đồng ý không?`;
+    }
+    if (elProposalAcceptBtn) {
+      elProposalAcceptBtn.classList.toggle('hidden', isRequester);
+      elProposalAcceptBtn.disabled = isRequester;
+    }
+    if (elProposalDeclineBtn) {
+      elProposalDeclineBtn.textContent = isRequester ? 'Hủy yêu cầu' : 'Từ chối';
+    }
+    elProposalModal?.classList.remove('hidden');
+  },
+  onMatchChangeResolved(res) {
+    hideProposalModal();
+    if (res.accepted) {
+      bannerText =
+        res.kind === 'change_mode'
+          ? `ĐÃ ĐỔI SANG ${res.mode.toUpperCase()} — TRẬN MỚI BẮT ĐẦU!`
+          : 'HAI BÊN ĐỒNG Ý — ĐẤU LẠI TỪ ĐẦU!';
+    } else {
+      bannerText = 'YÊU CẦU ĐỔI / ĐẤU LẠI ĐÃ BỊ TỪ CHỐI';
+    }
+    bannerTimerSec = 2.0;
   },
   onSnapshot(msg) {
     netReconciler.onServerSnapshot(
@@ -824,9 +906,24 @@ elOnlineCopyBtn?.addEventListener('click', () => {
 });
 
 elOnlineLeaveBtn?.addEventListener('click', () => {
+  hideProposalModal();
   onlineClient.disconnect();
   restartMatch();
   elOnlineModal?.classList.add('hidden');
+});
+
+elProposalAcceptBtn?.addEventListener('click', () => {
+  if (activeProposalId) {
+    onlineClient.respondMatchChange(activeProposalId, true);
+    hideProposalModal();
+  }
+});
+
+elProposalDeclineBtn?.addEventListener('click', () => {
+  if (activeProposalId) {
+    onlineClient.respondMatchChange(activeProposalId, false);
+    hideProposalModal();
+  }
 });
 
 window.addEventListener('resize', () => {
@@ -1478,6 +1575,23 @@ function animate(nowMs: number): void {
     !inLanding && currState.phase !== 'MATCH_OVER',
     aim.isOwnHalf,
     isSuperReady,
+  );
+  const showServeGuide =
+    !inLanding &&
+    (currState.phase === 'PRE_SERVE' || currState.phase === 'SERVE_TOSS') &&
+    currState.score.servingTeam === localTeam &&
+    humanPlayer?.role === 'tekong';
+  const oppSign = localTeam === 'A' ? -1 : 1;
+  const guideToZ = aim.z * oppSign > 0.4 ? aim.z : oppSign * 3.8;
+  serveGuide.update(
+    tmpBallPos.x,
+    Math.max(tmpBallPos.y, 1.08),
+    tmpBallPos.z,
+    aim.x,
+    guideToZ,
+    aim.charge,
+    isSuperReady,
+    showServeGuide,
   );
   localPlayerMarker.update(
     realFrameDt,

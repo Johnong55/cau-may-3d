@@ -66,14 +66,21 @@ export class TouchInputController {
     });
 
     this.joystickEl?.addEventListener('pointerdown', this.onJoyDown);
+    this.joystickEl?.addEventListener('lostpointercapture', this.onGlobalPointerUp);
+    this.joystickEl?.addEventListener('touchstart', this.preventTouchDefault, { passive: false });
     window.addEventListener('pointermove', this.onGlobalPointerMove);
     window.addEventListener('pointerup', this.onGlobalPointerUp);
     window.addEventListener('pointercancel', this.onGlobalPointerUp);
 
     this.btnKickEl?.addEventListener('pointerdown', this.onKickDown);
+    this.btnKickEl?.addEventListener('lostpointercapture', this.onGlobalPointerUp);
+    this.btnKickEl?.addEventListener('touchstart', this.preventTouchDefault, { passive: false });
     this.btnJumpEl?.addEventListener('pointerdown', this.onJumpDown);
+    this.btnJumpEl?.addEventListener('touchstart', this.preventTouchDefault, { passive: false });
     this.btnDiveEl?.addEventListener('pointerdown', this.onDiveDown);
+    this.btnDiveEl?.addEventListener('touchstart', this.preventTouchDefault, { passive: false });
     this.btnTrapEl?.addEventListener('pointerdown', this.onTrapDown);
+    this.btnTrapEl?.addEventListener('touchstart', this.preventTouchDefault, { passive: false });
 
     this.updateOrientationPrompt();
   }
@@ -87,14 +94,25 @@ export class TouchInputController {
     window.removeEventListener('pointerdown', this.handleGlobalPointerDown);
     window.removeEventListener('resize', this.updateOrientationPrompt);
     this.joystickEl?.removeEventListener('pointerdown', this.onJoyDown);
+    this.joystickEl?.removeEventListener('lostpointercapture', this.onGlobalPointerUp);
+    this.joystickEl?.removeEventListener('touchstart', this.preventTouchDefault);
     window.removeEventListener('pointermove', this.onGlobalPointerMove);
     window.removeEventListener('pointerup', this.onGlobalPointerUp);
     window.removeEventListener('pointercancel', this.onGlobalPointerUp);
     this.btnKickEl?.removeEventListener('pointerdown', this.onKickDown);
+    this.btnKickEl?.removeEventListener('lostpointercapture', this.onGlobalPointerUp);
+    this.btnKickEl?.removeEventListener('touchstart', this.preventTouchDefault);
     this.btnJumpEl?.removeEventListener('pointerdown', this.onJumpDown);
+    this.btnJumpEl?.removeEventListener('touchstart', this.preventTouchDefault);
     this.btnDiveEl?.removeEventListener('pointerdown', this.onDiveDown);
+    this.btnDiveEl?.removeEventListener('touchstart', this.preventTouchDefault);
     this.btnTrapEl?.removeEventListener('pointerdown', this.onTrapDown);
+    this.btnTrapEl?.removeEventListener('touchstart', this.preventTouchDefault);
   }
+
+  private readonly preventTouchDefault = (ev: TouchEvent): void => {
+    ev.preventDefault();
+  };
 
   private activateTouchUi(): void {
     if (this.touchUiActive) {
@@ -128,6 +146,11 @@ export class TouchInputController {
       return;
     }
     this.joyPointerId = ev.pointerId;
+    try {
+      this.joystickEl.setPointerCapture?.(ev.pointerId);
+    } catch {
+      // Ignore pointer capture rejection on unsupported browsers
+    }
     const rect = this.joystickEl.getBoundingClientRect();
     this.joyOriginX = rect.left + rect.width * 0.5;
     this.joyOriginY = rect.top + rect.height * 0.5;
@@ -151,8 +174,21 @@ export class TouchInputController {
   private readonly onKickDown = (ev: PointerEvent): void => {
     ev.preventDefault();
     this.activateTouchUi();
-    if (!this.actionHeld && this.btnKickEl) {
+    if (!this.btnKickEl) {
+      return;
+    }
+    // Self-heal stale pointer state (e.g. if iOS dropped pointerup/pointercancel)
+    if (this.actionHeld && this.kickPointerId !== ev.pointerId) {
+      this.actionHeld = false;
+      this.kickPointerId = null;
+    }
+    if (!this.actionHeld) {
       this.kickPointerId = ev.pointerId;
+      try {
+        this.btnKickEl.setPointerCapture?.(ev.pointerId);
+      } catch {
+        // Ignore pointer capture rejection
+      }
       const rect = this.btnKickEl.getBoundingClientRect();
       this.kickOriginX = rect.left + rect.width * 0.5;
       this.kickOriginY = rect.top + rect.height * 0.5;

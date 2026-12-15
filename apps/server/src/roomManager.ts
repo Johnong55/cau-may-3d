@@ -259,6 +259,31 @@ export class RoomManager {
         }
         return;
       }
+      case 'propose_match_change': {
+        const room = this.socketToRoom.get(socket);
+        if (!room) {
+          this.sendError(socket, 'NOT_IN_ROOM', 'Join a room first.');
+          return;
+        }
+        const kind =
+          parsed.kind === 'restart' || parsed.kind === 'change_mode' ? parsed.kind : 'restart';
+        const mode = isValidMatchMode(parsed.mode) ? parsed.mode : room.mode;
+        room.proposeMatchChange(socket, kind, mode);
+        return;
+      }
+      case 'respond_match_change': {
+        const room = this.socketToRoom.get(socket);
+        if (!room) {
+          this.sendError(socket, 'NOT_IN_ROOM', 'Join a room first.');
+          return;
+        }
+        if (typeof parsed.proposalId !== 'string' || typeof parsed.accept !== 'boolean') {
+          this.sendError(socket, 'BAD_MESSAGE', 'Invalid proposal response.');
+          return;
+        }
+        room.respondMatchChange(socket, parsed.proposalId, parsed.accept);
+        return;
+      }
       default: {
         this.sendError(socket, 'UNKNOWN_TYPE', 'Unsupported message type.');
       }

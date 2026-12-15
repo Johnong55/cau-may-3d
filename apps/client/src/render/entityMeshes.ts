@@ -344,3 +344,88 @@ export function createLocalPlayerMarker(): LocalPlayerMarker {
     },
   };
 }
+
+export interface ServeGuideVisual {
+  readonly line: THREE.Line;
+  update(
+    fromX: number,
+    fromY: number,
+    fromZ: number,
+    toX: number,
+    toZ: number,
+    charge: number,
+    isSuperReady: boolean,
+    visible: boolean,
+  ): void;
+}
+
+export function createServeGuideVisual(config: GameConfig): ServeGuideVisual {
+  const segments = 24;
+  const pointCount = segments + 1;
+  const positions = new Float32Array(pointCount * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  const mat = new THREE.LineDashedMaterial({
+    color: 0x7dd3fc,
+    transparent: true,
+    opacity: 0.45,
+    dashSize: 0.32,
+    gapSize: 0.2,
+    depthWrite: false,
+  });
+  const line = new THREE.Line(geo, mat);
+  line.frustumCulled = false;
+  line.visible = false;
+
+  return {
+    line,
+    update(
+      fromX: number,
+      fromY: number,
+      fromZ: number,
+      toX: number,
+      toZ: number,
+      charge: number,
+      isSuperReady: boolean,
+      visible: boolean,
+    ): void {
+      line.visible = visible;
+      if (!visible) {
+        return;
+      }
+
+      const endY = 0.04;
+      const apexY = Math.max(config.court.netHeight + 0.55, 2.75 - charge * 0.65);
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const x = fromX + (toX - fromX) * t;
+        const z = fromZ + (toZ - fromZ) * t;
+        const baseLin = fromY + (endY - fromY) * t;
+        const peakLift = Math.max(0, apexY - Math.max(fromY, endY));
+        const y = baseLin + 4 * t * (1 - t) * peakLift;
+        const idx = i * 3;
+        positions[idx] = x;
+        positions[idx + 1] = y;
+        positions[idx + 2] = z;
+      }
+
+      const attr = geo.getAttribute('position');
+      if (attr instanceof THREE.BufferAttribute) {
+        attr.needsUpdate = true;
+      }
+      line.computeLineDistances();
+
+      if (isSuperReady) {
+        mat.color.setHex(0xff4500);
+        mat.opacity = 0.78;
+      } else if (charge > 0.05) {
+        mat.color.setHex(0xfacc15);
+        mat.opacity = 0.62;
+      } else {
+        mat.color.setHex(0x7dd3fc);
+        mat.opacity = 0.42;
+      }
+    },
+  };
+}

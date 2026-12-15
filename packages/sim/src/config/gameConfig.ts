@@ -208,9 +208,9 @@ export const DEFAULT_GAME_CONFIG: GameConfig = {
     powerShotGravityScale: 3.6,
   },
   player: {
-    moveSpeed: 5.85,
-    accel: 34.0,
-    decel: 28.0,
+    moveSpeed: 6.45,
+    accel: 38.0,
+    decel: 32.0,
     jumpVelocity: 5.55,
     volleyHangGravityScale: 0.56,
     diveSpeed: 8.8,
