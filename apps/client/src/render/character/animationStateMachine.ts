@@ -199,38 +199,61 @@ export class CharacterAnimator {
     }
 
     if (player.actionState === 'run' && speedXZ > 0.2) {
-      const strideRate = 2.6 + speedXZ * 1.45;
+      // Cute bouncy "chay tung tang" cartoon prance (Just Volleyball chibi vibe)
+      const strideRate = 3.2 + speedXZ * 1.55;
       this.stridePhase += dt * strideRate;
       const p = this.stridePhase;
-      const amp = Math.min(1, speedXZ / 4.8);
+      const amp = Math.min(1, speedXZ / 4.4);
+      const absSin = Math.abs(Math.sin(p));
 
-      joints.leftUpperLeg.rotation.x = 0.62 * amp * Math.sin(p);
-      joints.rightUpperLeg.rotation.x = 0.62 * amp * Math.sin(p + Math.PI);
-      joints.leftLowerLeg.rotation.x = 0.92 * amp * Math.max(0, Math.sin(p + 0.9)) + 0.18;
+      joints.leftUpperLeg.rotation.x = 0.92 * amp * Math.sin(p);
+      joints.rightUpperLeg.rotation.x = 0.92 * amp * Math.sin(p + Math.PI);
+      joints.leftLowerLeg.rotation.x = 1.25 * amp * Math.max(0, -Math.sin(p - 0.5)) + 0.22 * amp;
       joints.rightLowerLeg.rotation.x =
-        0.92 * amp * Math.max(0, Math.sin(p + Math.PI + 0.9)) + 0.18;
-      joints.leftFoot.rotation.x = -0.35 * amp * Math.sin(p);
-      joints.rightFoot.rotation.x = -0.35 * amp * Math.sin(p + Math.PI);
+        1.25 * amp * Math.max(0, -Math.sin(p + Math.PI - 0.5)) + 0.22 * amp;
+      joints.leftFoot.rotation.x = -0.45 * amp * Math.sin(p);
+      joints.rightFoot.rotation.x = -0.45 * amp * Math.sin(p + Math.PI);
 
-      // Counter-swinging arms with phase follow-through lag
-      joints.leftUpperArm.rotation.x = -0.48 * amp * Math.sin(p + 0.25);
-      joints.rightUpperArm.rotation.x = -0.48 * amp * Math.sin(p + Math.PI + 0.25);
-      joints.leftLowerArm.rotation.x = -0.32 - 0.18 * Math.max(0, Math.sin(p + Math.PI));
-      joints.rightLowerArm.rotation.x = -0.32 - 0.18 * Math.max(0, Math.sin(p));
+      // Cheerful wide-swinging arms flaring playfully on each hop
+      joints.leftUpperArm.rotation.x = -0.88 * amp * Math.sin(p + 0.25) - 0.12 * amp;
+      joints.rightUpperArm.rotation.x = -0.88 * amp * Math.sin(p + Math.PI + 0.25) - 0.12 * amp;
+      joints.leftUpperArm.rotation.z = -0.34 - 0.16 * amp * absSin;
+      joints.rightUpperArm.rotation.z = 0.34 + 0.16 * amp * absSin;
+      joints.leftLowerArm.rotation.x = -0.58 - 0.26 * amp * Math.max(0, Math.sin(p + Math.PI));
+      joints.rightLowerArm.rotation.x = -0.58 - 0.26 * amp * Math.max(0, Math.sin(p));
 
-      // Double-frequency hip bob & torso counter-twist
-      joints.hips.position.y = 0.7 + 0.032 * amp * Math.abs(Math.cos(p));
-      joints.hips.rotation.y = 0.1 * amp * Math.sin(p);
-      joints.spine.rotation.y = -0.14 * amp * Math.sin(p);
+      // Bouncy double-hop hip lift, playful waddle & cute neck tilt
+      joints.hips.position.y = 0.7 + 0.095 * amp * Math.pow(absSin, 1.35);
+      joints.hips.rotation.y = 0.15 * amp * Math.sin(p);
+      joints.hips.rotation.z = 0.14 * amp * Math.sin(p);
+      joints.spine.rotation.x = 0.14 * amp + 0.05 * amp * Math.abs(Math.cos(p));
+      joints.spine.rotation.y = -0.18 * amp * Math.sin(p);
+      joints.spine.rotation.z = -0.1 * amp * Math.sin(p);
+      joints.neck.rotation.z = 0.11 * amp * Math.sin(p);
     } else if (player.actionState === 'idle') {
-      const sway = Math.sin((Math.PI * 2 * this.idleClock) / 2.2);
-      joints.hips.position.y = 0.695 + 0.009 * sway;
-      joints.hips.rotation.z = 0.02 * sway;
-      joints.spine.rotation.y = 0.025 * Math.sin((Math.PI * 2 * this.idleClock) / 3.4);
-      joints.leftUpperArm.rotation.z = -0.18;
-      joints.rightUpperArm.rotation.z = 0.18;
-      joints.leftLowerArm.rotation.x = -0.46;
-      joints.rightLowerArm.rotation.x = -0.46;
+      // Lively bouncy chibi ready-hop
+      const phase = (Math.PI * 2 * this.idleClock) / 1.15;
+      const bounce = Math.abs(Math.sin(phase));
+      const tilt = Math.sin(phase);
+
+      joints.hips.position.y = 0.685 + 0.034 * bounce;
+      joints.hips.rotation.z = 0.055 * tilt;
+      joints.spine.rotation.x = 0.05 * bounce;
+      joints.spine.rotation.y = 0.03 * Math.sin((Math.PI * 2 * this.idleClock) / 2.6);
+      joints.spine.rotation.z = -0.03 * tilt;
+      joints.neck.rotation.z = 0.06 * Math.sin((Math.PI * 2 * this.idleClock) / 2.3);
+
+      joints.leftUpperLeg.rotation.x = -0.14 * (1 - bounce);
+      joints.rightUpperLeg.rotation.x = -0.14 * (1 - bounce);
+      joints.leftLowerLeg.rotation.x = 0.28 * (1 - bounce);
+      joints.rightLowerLeg.rotation.x = 0.28 * (1 - bounce);
+
+      joints.leftUpperArm.rotation.z = -0.26 - 0.06 * bounce;
+      joints.rightUpperArm.rotation.z = 0.26 + 0.06 * bounce;
+      joints.leftUpperArm.rotation.x = 0.08 * tilt;
+      joints.rightUpperArm.rotation.x = -0.08 * tilt;
+      joints.leftLowerArm.rotation.x = -0.58 - 0.12 * bounce;
+      joints.rightLowerArm.rotation.x = -0.58 - 0.12 * bounce;
     }
   }
 

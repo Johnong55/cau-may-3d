@@ -58,6 +58,22 @@ function spawnPositionForRole(
   }
 }
 
+function rotateRole(role: PlayerRole, mode: MatchMode): PlayerRole {
+  if (mode === '1v1') {
+    return 'tekong';
+  }
+  if (mode === '2v2') {
+    return role === 'tekong' ? 'striker' : 'tekong';
+  }
+  if (role === 'tekong') {
+    return 'striker';
+  }
+  if (role === 'striker') {
+    return 'feeder';
+  }
+  return 'tekong';
+}
+
 function createTeamPlayers(team: TeamId, mode: MatchMode, config: GameConfig): PlayerState[] {
   const roles = ROLES_BY_MODE[mode];
   const facingYaw = team === 'A' ? Math.PI : 0;
@@ -469,8 +485,14 @@ function awardPointAndTransition(
   const pauseTicks =
     nextPhase === 'SET_OVER' ? config.rules.setPauseTicks : config.rules.pointPauseTicks;
 
+  const shouldRotateRoles =
+    state.mode !== '1v1' &&
+    scoreUpdate.matchWonBy === null &&
+    (scoreUpdate.score.servingTeam !== state.score.servingTeam || scoreUpdate.setWonBy !== null);
+
   const updatedPlayers = state.players.map((p) => ({
     ...p,
+    role: shouldRotateRoles ? rotateRole(p.role, state.mode) : p.role,
     actionState: (p.team === scoringTeam ? 'celebrate' : 'lose') as ActionState,
     actionTimerSec: pauseTicks * config.physics.fixedDt,
   }));

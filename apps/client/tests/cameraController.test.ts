@@ -235,4 +235,22 @@ describe('BroadcastCameraController', () => {
     expect(farBaseline.y).toBeGreaterThanOrEqual(-0.95);
     expect(farBaseline.y).toBeLessThanOrEqual(0.95);
   });
+
+  it('supports zooming farther out and closer in HIGH (tps) mode via scroll zoom', () => {
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
+    const controller = new BroadcastCameraController(camera);
+
+    expect(controller.getMode()).toBe('tps');
+    expect(controller.adjustZoom(0.6)).toBeCloseTo(1.6, 2);
+    expect(controller.adjustZoom(5)).toBeCloseTo(1.6, 2);
+
+    controller.update(2.0, new THREE.Vector3(0, 1.0, 0), 5, new THREE.Vector3(0, 0, 4.0));
+    expect(camera.position.z).toBeGreaterThan(19);
+    expect(camera.position.y).toBeGreaterThan(8.8);
+    expect(camera.fov).toBeGreaterThan(52);
+
+    expect(controller.adjustZoom(-5)).toBeCloseTo(0.78, 2);
+    controller.resetFollowZoom();
+    expect(controller.getTpsZoom()).toBe(1.0);
+  });
 });

@@ -14,6 +14,7 @@ import {
   type BotDifficulty,
   type MatchMode,
   type PlayerInput,
+  type PlayerRole,
   type SimEvent,
   type SimState,
 } from '@caumay/sim';
@@ -478,6 +479,7 @@ function restartMatch(): void {
   if (onlineClient.isInRoom()) {
     onlineClient.disconnect();
   }
+  lastKnownHumanRole = null;
   matchSeed += 1;
   rebuildBotPolicy();
   prevState = createInitialSimState({ seed: matchSeed, mode: currentMode, config });
@@ -738,8 +740,8 @@ const kbInput = new KeyboardMouseInput(
     toggleCameraMode();
   },
   (delta) => {
-    if (!inLanding && cameraController.getMode() === 'fps') {
-      cameraController.adjustFollowZoom(delta);
+    if (!inLanding) {
+      cameraController.adjustZoom(delta);
     }
   },
 );
@@ -924,6 +926,7 @@ function syncTeamScoreLabels(isOnline: boolean): void {
 }
 
 let activeProposalId: string | null = null;
+let lastKnownHumanRole: PlayerRole | null = null;
 
 function hideProposalModal(): void {
   activeProposalId = null;
@@ -952,6 +955,7 @@ const onlineClient = new OnlineGameClient({
   },
   onRoomJoined(msg) {
     hideProposalModal();
+    lastKnownHumanRole = null;
     currentMode = msg.mode;
     if (elModeSelect) {
       elModeSelect.value = msg.mode;
@@ -1352,13 +1356,33 @@ function updateHud(state: SimState, fps: number, frameMs: number): void {
   if (elSetsB) elSetsB.textContent = String(state.score.setsB);
   if (elSetLabel) elSetLabel.textContent = `SET ${state.score.currentSet}`;
 
+  const localSlotId = onlineClient.isInRoom() ? onlineClient.getSlotPlayerId() : 'A_tekong';
+  const humanState = state.players.find((p) => p.id === localSlotId);
+
+  if (!inLanding && state.mode !== '1v1' && humanState) {
+    if (lastKnownHumanRole !== null && lastKnownHumanRole !== humanState.role) {
+      if (humanState.role === 'striker') {
+        bannerText = '🔄 XOAY VỊ TRÍ: CHỦ CÔNG (STRIKER) — LÊN LƯỚI ĐẬP BÓNG!';
+      } else if (humanState.role === 'feeder') {
+        bannerText = '🔄 XOAY VỊ TRÍ: CHUYỀN HAI (FEEDER) — LƯỚI TRÁI!';
+      } else {
+        bannerText = '🔄 XOAY VỊ TRÍ: PHÁT BÓNG (TEKONG)!';
+      }
+      bannerTimerSec = 2.4;
+    }
+    lastKnownHumanRole = humanState.role;
+  } else if (inLanding || state.mode === '1v1') {
+    lastKnownHumanRole = null;
+  }
+
   if (elTouchLabel) {
     const t = state.rally.touchCount;
     const maxT = config.rules.maxTouchesPerSide;
+    const roleTag = state.mode !== '1v1' && humanState ? ` • ${humanState.role.toUpperCase()}` : '';
     elTouchLabel.textContent =
       t >= maxT && state.rally.touchingTeam === localTeam
-        ? `TOUCH ${t}/${maxT} SEND!`
-        : `TOUCH ${t}/${maxT}`;
+        ? `TOUCH ${t}/${maxT} SEND!${roleTag}`
+        : `TOUCH ${t}/${maxT}${roleTag}`;
     elTouchLabel.classList.toggle('warn', t === 2 && state.rally.touchingTeam === localTeam);
     elTouchLabel.classList.toggle('final', t >= maxT && state.rally.touchingTeam === localTeam);
   }
@@ -1386,6 +1410,7 @@ function updateHud(state: SimState, fps: number, frameMs: number): void {
     state.ball.lastTouchTeam === oppTeam;
   elBtnDive?.classList.toggle('urgent', incomingEnemyPower);
 
+  const isHumanServer = !humanState || humanState.role === 'tekong';
   if (elBanner) {
     if (incomingEnemyPower) {
       elBanner.textContent = touchMode
@@ -1397,12 +1422,18 @@ function updateHud(state: SimState, fps: number, frameMs: number): void {
       state.score.servingTeam === localTeam &&
       bannerTimerSec <= 0
     ) {
-      elBanner.textContent = touchMode
-        ? 'YOUR SERVE — TAP KICK TO TOSS'
-        : 'YOUR SERVE — CLICK TO TOSS';
+      if (!isHumanServer) {
+        elBanner.textContent = 'ĐỒNG ĐỘI PHÁT BÓNG — SẴN SÀNG TẤN CÔNG LƯỚI!';
+      } else {
+        elBanner.textContent = touchMode
+          ? 'YOUR SERVE — TAP KICK TO TOSS'
+          : 'YOUR SERVE — CLICK TO TOSS';
+      }
       elBanner.classList.remove('hidden');
     } else if (state.phase === 'SERVE_TOSS' && state.score.servingTeam === localTeam) {
-      if (lastServeHighToss) {
+      if (!isHumanServer) {
+        elBanner.textContent = 'ĐỒNG ĐỘI ĐANG PHÁT — VÀO VỊ TRÍ LƯỚI!';
+      } else if (lastServeHighToss) {
         elBanner.textContent = touchMode
           ? '⚡ HIGH TOSS — JUMP + HOLD KICK!'
           : '⚡ HIGH TOSS — SPACE + HOLD CLICK TO VOLLEY!';
@@ -1422,8 +1453,6 @@ function updateHud(state: SimState, fps: number, frameMs: number): void {
 
   const aim = getMergedAimPreview();
   const zone = evaluatePowerBarZone(aim.charge, config);
-  const localSlotId = onlineClient.isInRoom() ? onlineClient.getSlotPlayerId() : 'A_tekong';
-  const humanState = state.players.find((p) => p.id === localSlotId);
   const canShowPowerBar =
     !inLanding &&
     (state.phase === 'SERVE_TOSS' || state.phase === 'RALLY') &&
@@ -1471,7 +1500,7 @@ function updateHud(state: SimState, fps: number, frameMs: number): void {
     elDebugOverlay.textContent = [
       `FPS: ${fps} (${frameMs.toFixed(1)} ms, EMA ${perfScaler.getEmaFrameMs().toFixed(1)} ms)`,
       `GFX: ${currentPreset} | DPR: ${perfScaler.getCurrentDpr().toFixed(2)} | ${tierLabel}`,
-      `Mode: ${state.mode} | Net: ${onlineClient.isInRoom() ? `${onlineClient.getRoomCode()} (${onlineClient.getPingMs()}ms, pend=${netReconciler.getPendingInputCount()})` : 'Offline'} | Cam: ${cameraController.getMode() === 'fps' ? `ACTION(${cameraController.getFollowZoom().toFixed(2)}x)` : 'HIGH'} | Input: ${activeInputLabel} | Tick: ${state.tick} | Hash: ${hash}`,
+      `Mode: ${state.mode} | Net: ${onlineClient.isInRoom() ? `${onlineClient.getRoomCode()} (${onlineClient.getPingMs()}ms, pend=${netReconciler.getPendingInputCount()})` : 'Offline'} | Cam: ${cameraController.getMode() === 'fps' ? `ACTION(${cameraController.getFollowZoom().toFixed(2)}x)` : `HIGH(${cameraController.getTpsZoom().toFixed(2)}x)`} | Input: ${activeInputLabel} | Tick: ${state.tick} | Hash: ${hash}`,
       `Phase: ${state.phase} | Server: ${state.score.servingTeam} (${state.score.servesRemainingInTurn})`,
       `Ball Pos: (${state.ball.pos.x.toFixed(2)}, ${state.ball.pos.y.toFixed(2)}, ${state.ball.pos.z.toFixed(2)})`,
       `Ball Vel: (${state.ball.vel.x.toFixed(2)}, ${state.ball.vel.y.toFixed(2)}, ${state.ball.vel.z.toFixed(2)})`,

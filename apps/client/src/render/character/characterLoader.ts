@@ -268,6 +268,8 @@ function createGlbRigWrapper(
   let footFlashTimer = 0;
   let headLookYaw = 0;
   let headLookPitch = 0;
+  let runBouncePhase = 0;
+  let idleBouncePhase = 0;
 
   const hipWorldPos = new THREE.Vector3();
   const kneeWorldPos = new THREE.Vector3();
@@ -330,12 +332,24 @@ function createGlbRigWrapper(
       proxyRig.joints.head.rotation.z = 0;
     },
 
-    updateSecondaryMotion(dt: number): void {
+    updateSecondaryMotion(dt: number, speedXZ = 0, velY = 0): void {
       if (squashRecoverTimer > 0) {
         squashRecoverTimer = Math.max(0, squashRecoverTimer - dt);
         if (squashRecoverTimer === 0) {
           squashTarget = 1;
         }
+      } else if (speedXZ > 0.35 && Math.abs(velY) < 0.25) {
+        runBouncePhase += dt * (4.2 + speedXZ * 1.65);
+        const hopWave = Math.sin(runBouncePhase * 2);
+        squashTarget = 1 + 0.075 * hopWave;
+        modelPivot.position.y = Math.max(0, hopWave) * 0.065 * Math.min(1, speedXZ / 4.5);
+      } else if (Math.abs(velY) < 0.15) {
+        idleBouncePhase += dt * 5.4;
+        squashTarget = 1 + 0.032 * Math.sin(idleBouncePhase);
+        modelPivot.position.y *= Math.exp(-16 * dt);
+      } else {
+        squashTarget = 1;
+        modelPivot.position.y *= Math.exp(-16 * dt);
       }
       const sp = springStep(squashSy, squashTarget, squashVel, 220, 18, dt);
       squashSy = sp.value;

@@ -396,4 +396,51 @@ describe('Simulation skeleton', () => {
     expect(hitDuringHeldOrRelease.events.some((e) => e.type === 'BALL_HIT')).toBe(true);
     expect(hitDuringHeldOrRelease.state.phase).toBe('RALLY');
   });
+
+  it('rotates 3v3 and 2v2 roles clockwise on serve-turn changes so players cycle to net attack', () => {
+    const scoreOneOutPoint = (
+      initState: ReturnType<typeof createInitialSimState>,
+    ): ReturnType<typeof createInitialSimState> => {
+      let s = {
+        ...initState,
+        phase: 'RALLY' as const,
+        ball: {
+          ...initState.ball,
+          pos: vec3(10, 0.04, -2),
+          vel: vec3(0, -4, 0),
+          inPlay: true,
+          lastTouchTeam: 'B' as const,
+        },
+      };
+      for (let i = 0; i < 120; i++) {
+        s = stepSimulation(s, {}, DEFAULT_GAME_CONFIG).state;
+        if (s.phase === 'PRE_SERVE') {
+          break;
+        }
+      }
+      return s;
+    };
+
+    let s3 = createInitialSimState({ seed: 55, mode: '3v3' });
+    expect(s3.players.find((p) => p.id === 'A_tekong')?.role).toBe('tekong');
+
+    // Score 3 points so Team A's 3-serve turn ends and servingTeam flips to B -> triggers rotation
+    s3 = scoreOneOutPoint(s3);
+    expect(s3.players.find((p) => p.id === 'A_tekong')?.role).toBe('tekong');
+    s3 = scoreOneOutPoint(s3);
+    s3 = scoreOneOutPoint(s3);
+
+    expect(s3.score.servingTeam).toBe('B');
+    expect(s3.players.find((p) => p.id === 'A_tekong')?.role).toBe('striker');
+    expect(s3.players.find((p) => p.id === 'A_tekong')?.pos.z).toBeCloseTo(2.0, 2);
+    expect(s3.players.find((p) => p.id === 'A_striker')?.role).toBe('feeder');
+    expect(s3.players.find((p) => p.id === 'A_feeder')?.role).toBe('tekong');
+    expect(s3.players.find((p) => p.id === 'A_feeder')?.pos.z).toBeCloseTo(6.55, 2);
+
+    // 2v2 swaps tekong <-> striker on serve turn change
+    let s2 = createInitialSimState({ seed: 56, mode: '2v2' });
+    s2 = scoreOneOutPoint(scoreOneOutPoint(scoreOneOutPoint(s2)));
+    expect(s2.players.find((p) => p.id === 'A_tekong')?.role).toBe('striker');
+    expect(s2.players.find((p) => p.id === 'A_striker')?.role).toBe('tekong');
+  });
 });

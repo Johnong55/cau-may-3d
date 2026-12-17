@@ -140,6 +140,8 @@ export class BroadcastCameraController {
   private snapNextFrame = false;
   private followZoom = 1.0;
   private targetFollowZoom = 1.0;
+  private tpsZoom = 1.0;
+  private targetTpsZoom = 1.0;
 
   private hitStopSec = 0;
   private slowMoSec = 0;
@@ -191,14 +193,33 @@ export class BroadcastCameraController {
     return this.targetFollowZoom;
   }
 
+  getTpsZoom(): number {
+    return this.targetTpsZoom;
+  }
+
+  getActiveZoom(): number {
+    return this.mode === 'fps' ? this.targetFollowZoom : this.targetTpsZoom;
+  }
+
   adjustFollowZoom(delta: number): number {
     this.targetFollowZoom = clampVal(this.targetFollowZoom + delta, 0.72, 1.45);
     return this.targetFollowZoom;
   }
 
+  adjustTpsZoom(delta: number): number {
+    this.targetTpsZoom = clampVal(this.targetTpsZoom + delta, 0.78, 1.6);
+    return this.targetTpsZoom;
+  }
+
+  adjustZoom(delta: number): number {
+    return this.mode === 'fps' ? this.adjustFollowZoom(delta) : this.adjustTpsZoom(delta);
+  }
+
   resetFollowZoom(): void {
     this.followZoom = 1.0;
     this.targetFollowZoom = 1.0;
+    this.tpsZoom = 1.0;
+    this.targetTpsZoom = 1.0;
   }
 
   triggerLandingDip(amount = 0.12): void {
@@ -343,14 +364,20 @@ export class BroadcastCameraController {
       return;
     }
 
+    if (this.snapNextFrame) {
+      this.tpsZoom = this.targetTpsZoom;
+    } else {
+      this.tpsZoom += (this.targetTpsZoom - this.tpsZoom) * (1 - Math.exp(-10 * dt));
+    }
+
     const teamSign = this.localTeam === 'A' ? 1 : -1;
     const focusX = humanPos ? ballPos.x * 0.65 + humanPos.x * 0.35 : ballPos.x;
     const clampedX = Math.max(-2.6, Math.min(2.6, focusX * 0.32));
 
     // Keep consistent wide vertical FOV & elevated camera so full baseline + player stay in frame on 21:9 phones
-    const baseY = 8.2;
-    const baseZ = 12.6;
-    const baseFov = 50.0;
+    const baseY = 8.2 * (0.86 + 0.14 * this.tpsZoom);
+    const baseZ = 12.6 * this.tpsZoom;
+    const baseFov = 50.0 + (this.tpsZoom - 1.0) * 6.0;
 
     this.targetPos.set(
       clampedX * 0.82,
